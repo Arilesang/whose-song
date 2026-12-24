@@ -53,6 +53,13 @@ export function covers(query, song) {
   const words = keywords(query), text = ` ${normalize(song.title)} ${normalize(song.artist)} `;
   return words.length > 0 && words.every(w => text.includes(/^\d+$/.test(w) ? ` ${w} ` : ` ${w}`));
 }
+// How many words of the search appear in the text, spelling mistakes allowed ("haliday" is close to "hallyday").
+const near = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && distance(a, b) <= Math.floor(Math.max(a.length, b.length) / 3));
+export function closeness(query, text) {
+  const there = normalize(text).split(' ');
+  return keywords(query).filter(w => there.some(x => near(w, x))).length;
+}
+export const allClose = (name, query) => keywords(name).length > 0 && closeness(name, query) === keywords(name).length;
 function distance(a, b) {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {

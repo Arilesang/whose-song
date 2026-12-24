@@ -34,6 +34,12 @@ test('search knows when a store lacks the song', () => {
   assert(!G.covers('drill fr 4', { title: 'Drill FR4² (Instrumental)', artist: '4102' }));
 });
 
+test('search forgives spelling mistakes', () => {
+  assert.equal(G.closeness("dalida gigi l'amoso", "Gigi l'amoroso Dalida"), 3);
+  assert(G.allClose('Johnny Hallyday', 'johny haliday allumer le feu'));
+  assert(!G.allClose('Jacques Dutronc', 'jacques brel amsterdam'));
+});
+
 test('scoring: votes decide, Incognito, off-theme penalty, floor at zero', () => {
   const S = table(4);
   Object.assign(S, { round: 2, theme: { text: 'Disco' }, order: ['p0'], picks: { p0: song(0) } });

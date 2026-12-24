@@ -83,13 +83,32 @@ async function heistSong(room) {
   room.hunting = false;
 }
 
+// Songs of likely artists, built by tools/build-library.mjs: found even when Apple refuses requests.
+const LIB = new URL('./library.json', import.meta.url), library = fs.existsSync(LIB) ? JSON.parse(fs.readFileSync(LIB, 'utf8')) : {};
+const known = Object.entries(library).flatMap(([star, songs]) => songs.map(([title, artist, art, preview, year]) => ({ star, title, artist, art, preview, year })));
+function fromLibrary(q) {
+  const exact = known.filter(s => G.covers(q, { title: s.title, artist: `${s.artist} ${s.star}` }));
+  if (exact.length) return { songs: exact, sure: true };
+  const words = G.closeness(q, q), close = words < 2 ? [] : known.filter(s => G.closeness(q, `${s.title} ${s.artist} ${s.star}`) === words); // spelling mistakes
+  if (close.length) return { songs: close, sure: true };
+  return { songs: known.filter(s => G.allClose(s.star, q)), sure: false }; // the artist at least
+}
+
 const searches = new Map(), catalogues = new Map();
+// Apple allows a limited number of requests a minute, shared by all players. Everyone's first look always goes
+// through; the wider search stops while requests are running high, so a full room never locks itself out.
+const WIDE_LIMIT = 40;
+let asked = [];
+const roomToSearch = () => (asked = asked.filter(t => Date.now() - t < 60_000)).length < WIDE_LIMIT;
+const spare = () => { if (!roomToSearch()) throw new Error('saving requests for other players'); };
 async function askApple(path, params) {
   let r;
   for (let tries = 0; tries < 3; tries++) { // a big group searching at once can hit Apple's limit: wait and retry
+    asked.push(Date.now());
     r = await fetch(`https://itunes.apple.com/${path}?${new URLSearchParams(params)}`, { signal: AbortSignal.timeout(8000) });
     if (r.ok) return (await r.json()).results;
-    await new Promise(done => setTimeout(done, 2500));
+    for (let i = 0; i < WIDE_LIMIT; i++) asked.push(Date.now()); // refused: no wider searches for a minute
+    if (tries < 2) await new Promise(done => setTimeout(done, 2500));
   }
   console.error('iTunes answered', r.status);
   fail('Too many searches at once. Wait a few seconds and try again.', 503);
@@ -98,6 +117,7 @@ async function askApple(path, params) {
 async function catalogue(id, country) {
   const key = `${id}/${country}`;
   if (!catalogues.has(key)) {
+    spare();
     if (catalogues.size > 300) catalogues.clear();
     catalogues.set(key, (await askApple('lookup', { id, entity: 'song', limit: 200, country })).filter(t => t.trackName));
   }
@@ -124,10 +144,12 @@ async function search(q) {
   const right = s => G.covers(key, s) && (!mentioned().length || mentioned().some(name => ` ${G.normalize(s.artist)} `.includes(` ${name} `)));
   const found = () => out.some(right);
   const songs = country => askApple('search', { term: key, media: 'music', entity: 'song', limit: 50, country });
-  add(await songs(COUNTRIES[0]));
+  const lib = fromLibrary(key);
+  add(lib.songs.map(s => ({ trackName: s.title, artistName: s.artist, artworkUrl100: s.art, previewUrl: s.preview, releaseDate: s.year })));
   let complete = true;
-  try { // everything below only improves the list
-    for (const country of COUNTRIES.slice(1)) if (!found()) add(await songs(country));
+  try { add(await songs(COUNTRIES[0])); } catch (e) { if (!out.length) throw e; complete = false; }
+  if (!lib.sure) try { // everything below only improves the list
+    for (const country of COUNTRIES.slice(1)) if (!found()) { spare(); add(await songs(country)); }
     const last = COUNTRIES.at(-1), top = out.slice(0, 10), name = text.trim();
     const justArtist = top.filter(s => G.normalize(s.artist).includes(name)).length > top.filter(s => G.normalize(s.title) === name).length && artists.get(name); // "Ninho", but not "Happy"
     const dig = async ids => { for (const id of ids) { if (found()) return; add(await catalogue(id, last), false); } };
@@ -137,19 +159,23 @@ async function search(q) {
       add(await catalogue(justArtist, last));
       out.push(...early.filter(s => !seen.has(`${G.normalize(s.title)}|${G.normalize(s.artist)}`)));
     }
-    await dig(named().map(([, id]) => id));
-    await dig([...artists.values()].slice(0, 3));
+    let who = named()[0]?.[1];
+    await dig(named().map(([, id]) => id).slice(0, 2));
+    if (!who) await dig([...artists.values()].slice(0, 3));
     if (!found()) { // whose song? try both ends of the search as an artist name
       const words = key.split(/\s+/), ends = [...mentioned().map(m => [m]), words.slice(0, 2), words.slice(-2), words.slice(0, 1), words.slice(-1)].map(w => w.join(' '));
-      for (const term of new Set(ends)) {
-        const a = (await askApple('search', { term, media: 'music', entity: 'musicArtist', limit: 3, country: last })).find(a => text.includes(` ${G.normalize(a.artistName)} `));
-        if (a) await dig([a.artistId]);
+      for (const term of [...new Set(ends)].slice(0, 4)) {
+        spare();
+        const a = (await askApple('search', { term, media: 'music', entity: 'musicArtist', limit: 3, country: last })).find(a => G.allClose(a.artistName, key));
+        if (a) { who ??= a.artistId; await dig([a.artistId]); }
         if (found()) break;
       }
     }
+    if (!found() && who) add(await catalogue(who, last)); // misspelled title: show the artist's songs, closest first
   } catch (e) { complete = false; console.error('Wider search failed:', e.message); }
-  const good = new Set(out.filter(right));
-  out.sort((a, b) => good.has(b) - good.has(a) || G.covers(key, b) - G.covers(key, a)); // best matches first
+  const score = new Map(out.map(s => [s, right(s) * 1000 + G.covers(key, s) * 100 + (G.normalize(s.title) === text.trim()) * 50 + G.closeness(key, `${s.title} ${s.artist}`)]));
+  out.sort((a, b) => score.get(b) - score.get(a)); // best matches first
+  if (!complete && !out.length) fail('Too many searches at once. Wait a few seconds and try again.', 503);
   if (searches.size > 2000) searches.clear();
   if (complete) searches.set(key, out.slice(0, 30));
   return out.slice(0, 30);

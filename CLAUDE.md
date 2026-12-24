@@ -27,6 +27,7 @@ Family party game. One browser is the TV, phones are the controllers. Players se
 | `server.js` | HTTP, rooms, live updates (SSE), song search, shop timer, heist song search |
 | `rules.js` | Rulebook HTML for `/rules?lang=`, built from the constants in `game.js` |
 | `hits.js` | Heist songs |
+| `library.json` | Songs of likely artists, searched first and without asking Apple. Built by `tools/build-library.mjs` (rerun it to add the artists still missing) |
 | `public/tv.html`, `public/phone.html` | One file per screen. `SCREENS[phase]()` returns HTML; `render()` redraws everything on each update |
 | `public/common.js` | Shared: `esc`, `t()`, language toggle, rulebook window and points board |
 | `public/fr.js` | English → French dictionary and `tr()`; used by browser and server |
@@ -53,7 +54,7 @@ The only dependency is `qrcode`. No build step, no framework: keep it that way.
 
 **Big groups:** above `MAX_SONGS` (8) players, `S.pickers` rotates who picks. `null` means everyone picks.
 
-**Songs:** Apple's iTunes Search API, 30-second previews. Apple's search hides many songs, French rap above all, so `search()` in `server.js` widens step by step until it finds the right one: Canadian store, French store, the artist's full catalogue (`lookup`), then artist search. Limit is about 20 searches a minute per IP, so the server caches and retries. iPhones cannot call it directly (Apple redirects to `musics://`), so search goes through the server first.
+**Songs:** Apple's iTunes Search API, 30-second previews. Apple's search hides many songs, French rap above all, so `search()` in `server.js` widens step by step until it finds the right one: Canadian store, French store, the artist's full catalogue (`lookup`), then artist search. Limit is about 20 searches a minute per IP, so the server caches, retries, and stops widening searches when `WIDE_LIMIT` requests were made in the last minute (Apple refused at roughly 100 in two minutes during testing). iPhones cannot call it directly (Apple redirects to `musics://`), so search goes through the server first.
 
 ## Adding or changing things
 
