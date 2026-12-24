@@ -29,6 +29,9 @@ test('search knows when a store lacks the song', () => {
   assert(G.covers('celine dion noel', { title: 'Noël blanc', artist: 'Céline Dion' }));
   assert(!G.covers('fly me to the moon sinatra', { title: 'Fly Me to the Moon', artist: 'The Macarons Project' }));
   assert(!G.covers('', { title: 'Zoo', artist: 'Kaaris' }));
+  assert(G.covers('drill fr 4', { title: 'Drill FR 4 (feat. Freeze Corleone)', artist: 'Gazo' }));
+  assert(!G.covers('drill fr 4', { title: 'Drill Fr4 Afro', artist: 'DJ Anilson' }));
+  assert(!G.covers('drill fr 4', { title: 'Drill FR4² (Instrumental)', artist: '4102' }));
 });
 
 test('scoring: votes decide, Incognito, off-theme penalty, floor at zero', () => {

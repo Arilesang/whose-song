@@ -40,7 +40,7 @@ function connect() {
 
 const wait = (h, p = t('Look at the TV')) => `<h1>${h}</h1><p>${p}</p>`;
 const yn = (id, k, on, yes = t('Yes'), no = t('No')) => `<div class="yn" role="group"><button data-do="yn" data-id="${id}" data-k="${k}" data-v="1" aria-pressed="${on}">${yes}</button><button data-do="yn" data-id="${id}" data-k="${k}" data-v="" aria-pressed="${!on}">${no}</button></div>`;
-const songRow = (s, extra = '') => `<img src="${esc(s.art)}" alt=""><span class="grow">${esc(s.title)}<small>${esc(s.artist)}${s.year ? ' · ' + esc(s.year) : ''}</small>${extra}</span>`;
+const songRow = (s, extra = '') => `<img src="${esc((s.art ?? '').replace('600x600', '120x120'))}" alt="" loading="lazy"><span class="grow">${esc(s.title)}<small>${esc(s.artist)}${s.year ? ' · ' + esc(s.year) : ''}</small>${extra}</span>`;
 
 const have = () => [['spy', '🕵️ ' + t('Spy')], ['double', '🎲 ' + t('Double or Nothing')]].filter(([k]) => v.me[k]).map(([k, n]) => `${n} ×${v.me[k]}`).join(', ');
 function itemsCard() {

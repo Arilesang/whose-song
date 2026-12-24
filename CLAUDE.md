@@ -13,6 +13,7 @@ Family party game. One browser is the TV, phones are the controllers. Players se
 | Run locally | `npm start`, then http://localhost:3000/tv |
 | Tests (seconds) | `npm test` |
 | Full game over HTTP | `node tools/playtest.mjs [url] [players] [rounds]` (works against the live URL too) |
+| Song search check | `node tools/searchtest.mjs [url] "drill fr 4" "zoo de kaaris"` |
 | Balance check | `node tools/simulate.mjs [players] [games]` |
 | Is the live site up to date? | `curl -s <live>/fr.js` and compare with `public/fr.js` |
 
@@ -52,7 +53,7 @@ The only dependency is `qrcode`. No build step, no framework: keep it that way.
 
 **Big groups:** above `MAX_SONGS` (8) players, `S.pickers` rotates who picks. `null` means everyone picks.
 
-**Songs:** Apple's iTunes Search API, 30-second previews. Each country's store misses songs, so `COUNTRIES` in `server.js` is tried in order (Canada, then France) until one has every word of the search. Limit is about 20 searches a minute per IP, so the server caches and retries. iPhones cannot call it directly (Apple redirects to `musics://`), so search goes through the server first.
+**Songs:** Apple's iTunes Search API, 30-second previews. Apple's search hides many songs, French rap above all, so `search()` in `server.js` widens step by step until it finds the right one: Canadian store, French store, the artist's full catalogue (`lookup`), then artist search. Limit is about 20 searches a minute per IP, so the server caches and retries. iPhones cannot call it directly (Apple redirects to `musics://`), so search goes through the server first.
 
 ## Adding or changing things
 
@@ -80,6 +81,7 @@ The only dependency is `qrcode`. No build step, no framework: keep it that way.
 ## Decisions already made
 
 - **No Spotify:** its developer policy bans games and trivia. Apple's terms also limit previews to promotion, not entertainment, so keep the game private and unadvertised.
+- **No Deezer either:** great French catalogue, but its terms forbid games based on sound recordings.
 - **Online, not a local server:** guests must never install anything or touch network settings.
 - Dares were removed on request. Incognito (nobody finds you) replaced an easier "sneaky pick" bonus.
 - **Known soft spots:** Double or Nothing (150) and hard-to-link picks still win somewhat too often in simulations; Busted almost never happens with 6 or more players.

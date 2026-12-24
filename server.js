@@ -83,38 +83,76 @@ async function heistSong(room) {
   room.hunting = false;
 }
 
-const searches = new Map();
-async function askApple(term, country) {
-  const url = 'https://itunes.apple.com/search?' + new URLSearchParams({ term, media: 'music', entity: 'song', limit: '25', country });
+const searches = new Map(), catalogues = new Map();
+async function askApple(path, params) {
   let r;
   for (let tries = 0; tries < 3; tries++) { // a big group searching at once can hit Apple's limit: wait and retry
-    r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    r = await fetch(`https://itunes.apple.com/${path}?${new URLSearchParams(params)}`, { signal: AbortSignal.timeout(8000) });
     if (r.ok) return (await r.json()).results;
     await new Promise(done => setTimeout(done, 2500));
   }
-  console.error('iTunes search answered', r.status);
+  console.error('iTunes answered', r.status);
   fail('Too many searches at once. Wait a few seconds and try again.', 503);
+}
+// Apple's search hides many songs (French rap above all) that its artist listings do have.
+async function catalogue(id, country) {
+  const key = `${id}/${country}`;
+  if (!catalogues.has(key)) {
+    if (catalogues.size > 300) catalogues.clear();
+    catalogues.set(key, (await askApple('lookup', { id, entity: 'song', limit: 200, country })).filter(t => t.trackName));
+  }
+  return catalogues.get(key);
 }
 async function search(q) {
   const key = q.trim().toLowerCase().slice(0, 80);
   if (!key) return [];
   if (searches.has(key)) return searches.get(key);
-  const seen = new Set(), out = [];
-  for (const country of COUNTRIES) {
-    let found;
-    try { found = await askApple(key, country); } catch (e) { if (out.length) break; throw e; }
-    for (const t of found) {
-      const id = `${G.normalize(t.trackName ?? '')}|${G.normalize(t.artistName ?? '')}`;
-      if (!t.previewUrl || seen.has(id)) continue;
-      seen.add(id);
-      out.push({ title: t.trackName, artist: t.artistName, art: t.artworkUrl100?.replace('100x100', '600x600'), preview: t.previewUrl, year: t.releaseDate?.slice(0, 4) });
+  const seen = new Set(), out = [], artists = new Map(); // artists: name -> id, best guesses first
+  const add = (tracks, all = true) => {
+    for (const t of tracks) {
+      const s = { title: t.trackName ?? '', artist: t.artistName ?? '', art: t.artworkUrl100?.replace('100x100', '600x600'), preview: t.previewUrl, year: t.releaseDate?.slice(0, 4) };
+      const id = `${G.normalize(s.title)}|${G.normalize(s.artist)}`;
+      if (t.artistId && !artists.has(G.normalize(s.artist))) artists.set(G.normalize(s.artist), t.artistId);
+      if (!s.preview || seen.has(id) || !(all || G.covers(key, s))) continue;
+      seen.add(id); out.push(s);
     }
-    if (out.some(s => G.covers(key, s))) break;
-  }
-  out.sort((a, b) => G.covers(key, b) - G.covers(key, a)); // songs that match every word first
+  };
+  const text = ` ${G.normalize(key)} `, inText = name => name && text.includes(` ${name} `);
+  const named = () => [...artists].filter(([name]) => inText(name));
+  // Artists mentioned in the search, also from "A & B" credits. If there are any, the song must be theirs.
+  const mentioned = () => [...new Set(out.flatMap(s => s.artist.split(/,|&|\bx\b|\bfeat\b\.?/i).map(G.normalize)))].filter(inText);
+  const right = s => G.covers(key, s) && (!mentioned().length || mentioned().some(name => ` ${G.normalize(s.artist)} `.includes(` ${name} `)));
+  const found = () => out.some(right);
+  const songs = country => askApple('search', { term: key, media: 'music', entity: 'song', limit: 50, country });
+  add(await songs(COUNTRIES[0]));
+  let complete = true;
+  try { // everything below only improves the list
+    for (const country of COUNTRIES.slice(1)) if (!found()) add(await songs(country));
+    const last = COUNTRIES.at(-1), top = out.slice(0, 10), name = text.trim();
+    const justArtist = top.filter(s => G.normalize(s.artist).includes(name)).length > top.filter(s => G.normalize(s.title) === name).length && artists.get(name); // "Ninho", but not "Happy"
+    const dig = async ids => { for (const id of ids) { if (found()) return; add(await catalogue(id, last), false); } };
+    if (justArtist) { // only a name was typed: their most popular songs first
+      const early = out.splice(0);
+      seen.clear();
+      add(await catalogue(justArtist, last));
+      out.push(...early.filter(s => !seen.has(`${G.normalize(s.title)}|${G.normalize(s.artist)}`)));
+    }
+    await dig(named().map(([, id]) => id));
+    await dig([...artists.values()].slice(0, 3));
+    if (!found()) { // whose song? try both ends of the search as an artist name
+      const words = key.split(/\s+/), ends = [...mentioned().map(m => [m]), words.slice(0, 2), words.slice(-2), words.slice(0, 1), words.slice(-1)].map(w => w.join(' '));
+      for (const term of new Set(ends)) {
+        const a = (await askApple('search', { term, media: 'music', entity: 'musicArtist', limit: 3, country: last })).find(a => text.includes(` ${G.normalize(a.artistName)} `));
+        if (a) await dig([a.artistId]);
+        if (found()) break;
+      }
+    }
+  } catch (e) { complete = false; console.error('Wider search failed:', e.message); }
+  const good = new Set(out.filter(right));
+  out.sort((a, b) => good.has(b) - good.has(a) || G.covers(key, b) - G.covers(key, a)); // best matches first
   if (searches.size > 2000) searches.clear();
-  searches.set(key, out.slice(0, 12));
-  return searches.get(key);
+  if (complete) searches.set(key, out.slice(0, 30));
+  return out.slice(0, 30);
 }
 // Songs come back from the phone, so only accept Apple's own files.
 function cleanSong(s) {
