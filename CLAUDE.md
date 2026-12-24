@@ -31,6 +31,8 @@ Family party game. One browser is the TV, phones are the controllers. Players se
 | `public/fr.js` | English → French dictionary and `tr()`; used by browser and server |
 | `game.test.js` | Rules, secrecy, French coverage, random full games with 2–16 players |
 
+`common.js`, `fr.js` and each page share one global scope, so a repeated `const` or function name blanks the page (tested). `playtest.mjs` never opens a page: after changing `public/`, load both `/tv` and `/` in a browser.
+
 The only dependency is `qrcode`. No build step, no framework: keep it that way.
 
 ## How it works

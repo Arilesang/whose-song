@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 import * as G from './game.js';
 import './public/fr.js';
 
@@ -197,6 +198,14 @@ test('the last theme also comes from the cards and counts double', () => {
   assert.equal(S.cards.length, 3);
   G.act(S, S.chooser, { act: 'theme', text: S.cards[1] });
   assert.deepEqual(S.theme, { text: S.cards[1], double: true });
+});
+
+test('both pages load: their scripts share one scope, so names must not clash', () => {
+  const read = f => fs.readFileSync(new URL(`./public/${f}`, import.meta.url), 'utf8');
+  for (const page of ['tv.html', 'phone.html']) {
+    const inline = [...read(page).matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join('\n');
+    assert.doesNotThrow(() => new vm.Script([read('fr.js'), read('common.js'), inline].join('\n')), page);
+  }
 });
 
 test('every text in the game has a French version', () => {
