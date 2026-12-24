@@ -2,8 +2,8 @@
 
 // Tune the economy here.
 // Icons are older emoji on purpose: newer ones show as empty boxes on Windows 10 and older phones.
-export const WHY = { title: '🎵 Titles', artist: '🎤 Artists', who: '🔍 Who picked it', incognito: '👻 Incognito', offTheme: '🚫 Off theme', double: '🎲 Double or Nothing' };
-export const POINTS = { title: 100, artist: 50, who: 100, incognitoPerPlayer: 30, offTheme: 100, doubleLoss: 100 };
+export const WHY = { title: '🎵 Titles', artist: '🎤 Artists', who: '🔍 Who picked it', incognito: '👻 Incognito', offTheme: '🚫 Off theme', busted: '🚨 Busted', same: '👯 Same song', double: '🎲 Double or Nothing' };
+export const POINTS = { title: 100, artist: 50, who: 100, incognitoPerPlayer: 30, bustedPerPlayer: 50, same: 50, offTheme: 100, doubleLoss: 100 };
 export const GOLD_PER_PLAYER = 150; // earnings grow with the number of songs, so the price does too (about one record every two rounds)
 export const MAX_PLAYERS = 16, MAX_SONGS = 8, MAX_HEISTS = 3; // per game, per round, per shop: keeps big groups moving
 export const SHOP = {
@@ -32,7 +32,8 @@ const COLORS = ['#ff5a36', '#ffb800', '#12a594', '#3b82f6', '#e54891', '#7c5cff'
 
 export const newGame = (players = []) => ({
   phase: 'lobby', rounds: 5, round: 0, used: [], usedHits: [], shopEnds: null, heists: [], pickers: null, pickCount: {}, theme: null, cards: [], chooser: null, curses: {}, nextCurses: {}, cursedBy: {}, // curses: player -> rule; nextCurses, cursedBy: player -> who did it
-  picks: {}, order: [], idx: 0, answers: {}, votes: {}, themeVotes: {}, resolved: false, gains: {}, done: [], bought: [],
+  picks: {}, order: [], twins: {}, idx: 0, // order: one player per song played; twins: that player -> others who picked the same song
+  answers: {}, votes: {}, themeVotes: {}, resolved: false, gains: {}, done: [], bought: [],
   players: players.map(p => ({ ...p, points: 0, gold: 0, spy: 0, double: 0, heist: 1, away: false })),
 });
 
@@ -73,11 +74,13 @@ export function join(S, id, token, name) {
 
 const isPicker = (S, id) => !S.pickers || S.pickers.includes(id); // null: small group, everyone picks
 const owner = S => S.order[S.idx];
-const answersFor = (S, o) => S.players.filter(p => p.id !== o && S.answers[o]?.[p.id]).map(p => ({ id: p.id, ...S.answers[o][p.id] }));
+const owners = (S, o) => [o, ...(S.twins?.[o] ?? [])]; // everyone who picked o's song
+const allPickers = S => S.order.flatMap(o => owners(S, o));
+const answersFor = (S, o) => S.players.filter(p => !owners(S, o).includes(p.id) && S.answers[o]?.[p.id]).map(p => ({ id: p.id, ...S.answers[o][p.id] }));
 // Includes the picker's own bluff (never scored): leaving it out would give the picker away.
 const votable = (S, o) => S.players.filter(p => S.answers[o]?.[p.id]).map(p => ({ id: p.id, ...S.answers[o][p.id] })).filter(a => a.title || a.artist);
 const judged = (S, id) => S.theme.text !== FREE || !!S.curses[id];
-const themeTargets = (S, voter) => S.order.filter(o => o !== voter && judged(S, o));
+const themeTargets = (S, voter) => allPickers(S).filter(o => o !== voter && judged(S, o));
 
 // Who the table is waiting for in the current phase.
 export function waiting(S) {
@@ -95,6 +98,7 @@ export function waiting(S) {
   }
 }
 
+const songKey = s => `${normalize(s.title)}|${normalize(s.artist)}`;
 const majority = votes => votes.filter(Boolean).length * 2 > votes.length;
 export function verdict(S, o, a) { // is answer `a` on o's song right?
   const cast = Object.values(S.votes[o] ?? {}).map(v => v[a.id]).filter(Boolean);
@@ -107,11 +111,11 @@ export function offTheme(S, o) {
   return cast.length > 0 && majority(cast);
 }
 
+const guesses = (S, o) => answersFor(S, o).filter(a => a.who).map(a => a.who);
 // People guessed who picked o's song, and all of them were wrong.
-function incognito(S, o) {
-  const guesses = answersFor(S, o).filter(a => a.who);
-  return guesses.length > 0 && guesses.every(a => a.who !== o);
-}
+const incognito = (S, o) => guesses(S, o).length > 0 && !guesses(S, o).some(who => owners(S, o).includes(who));
+// Every guess (two at least) named this player.
+const busted = (S, o, id) => guesses(S, o).length > 1 && guesses(S, o).every(who => who === id);
 
 export function scoreRound(S) {
   const gains = Object.fromEntries(S.players.map(p => [p.id, []]));
@@ -123,11 +127,15 @@ export function scoreRound(S) {
       const v = verdict(S, o, a), m = a.double ? 2 : 1;
       if (v.title) add(a.id, WHY.title, POINTS.title * m);
       if (v.artist) add(a.id, WHY.artist, POINTS.artist * m);
-      if (a.who === o) add(a.id, WHY.who, POINTS.who * m);
+      if (owners(S, o).includes(a.who)) add(a.id, WHY.who, POINTS.who * m);
       if (a.double && !v.title) add(a.id, WHY.double, -POINTS.doubleLoss);
     }
-    if (offTheme(S, o)) add(o, WHY.offTheme, -POINTS.offTheme);
-    else if (incognito(S, o)) add(o, WHY.incognito, POINTS.incognitoPerPlayer * S.players.length);
+    for (const id of owners(S, o)) {
+      if (offTheme(S, id)) add(id, WHY.offTheme, -POINTS.offTheme);
+      else if (incognito(S, o)) add(id, WHY.incognito, POINTS.incognitoPerPlayer * S.players.length);
+      if (busted(S, o, id)) add(id, WHY.busted, -POINTS.bustedPerPlayer * S.players.length);
+      if (owners(S, o).length > 1) add(id, WHY.same, -POINTS.same);
+    }
   }
   for (const p of S.players) {
     const byWhy = {};
@@ -150,7 +158,7 @@ function startPick(S, theme) {
 
 function startRound(S) {
   S.round++;
-  Object.assign(S, { curses: S.nextCurses, nextCurses: {}, picks: {}, order: [], idx: 0, answers: {}, votes: {}, themeVotes: {}, resolved: false, gains: {}, done: [], bought: [], heists: [], cards: [], chooser: null, cursedBy: {} });
+  Object.assign(S, { curses: S.nextCurses, nextCurses: {}, picks: {}, order: [], twins: {}, idx: 0, answers: {}, votes: {}, themeVotes: {}, resolved: false, gains: {}, done: [], bought: [], heists: [], cards: [], chooser: null, cursedBy: {} });
   // Big groups take turns picking: whoever has picked least so far goes first.
   const here = shuffle(S.players.filter(p => !p.away)).sort((a, b) => (S.pickCount[a.id] ?? 0) - (S.pickCount[b.id] ?? 0));
   S.pickers = S.players.length > MAX_SONGS && here.length ? here.slice(0, MAX_SONGS).map(p => p.id) : null;
@@ -177,9 +185,13 @@ export function advance(S) {
       return startRound(S);
     case 'theme': return startPick(S, { text: S.cards[0] });
     case 'pick':
-      S.order = shuffle(Object.keys(S.picks));
+      S.order = []; S.twins = {};
+      for (const id of shuffle(Object.keys(S.picks))) { // the same song is played once
+        const same = S.order.find(o => songKey(S.picks[o]) === songKey(S.picks[id]));
+        if (same) (S.twins[same] ??= []).push(id); else S.order.push(id);
+      }
       if (!S.order.length) bad('Nobody has picked a song yet');
-      for (const o of S.order) S.pickCount[o] = (S.pickCount[o] ?? 0) + 1;
+      for (const o of allPickers(S)) S.pickCount[o] = (S.pickCount[o] ?? 0) + 1;
       S.phase = 'listen'; return;
     case 'listen':
       if (S.idx + 1 < S.order.length) { S.idx++; return; }
@@ -187,7 +199,7 @@ export function advance(S) {
     case 'review':
       if (!S.resolved) { S.resolved = true; return; }
       if (S.idx + 1 < S.order.length) { S.idx++; S.resolved = !votable(S, owner(S)).length; return; }
-      S.phase = 'pickers'; S.resolved = !S.order.some(o => judged(S, o)); return;
+      S.phase = 'pickers'; S.resolved = !allPickers(S).some(o => judged(S, o)); return;
     case 'pickers':
       if (!S.resolved) { S.resolved = true; return; }
       scoreRound(S); S.phase = 'results'; S.resolved = false; return;
@@ -229,8 +241,6 @@ export function act(S, id, m) {
     case 'pick': {
       need('pick');
       if (!isPicker(S, id)) bad('You pick in another round');
-      const key = s => `${normalize(s.title)}|${normalize(s.artist)}`;
-      if (Object.entries(S.picks).some(([o, s]) => o !== id && key(s) === key(m.song))) bad('Already taken! Pick another song');
       S.picks[id] = m.song; break;
     }
     case 'answer': {
@@ -245,15 +255,15 @@ export function act(S, id, m) {
     case 'spy': case 'double': {
       need('listen');
       if (m.idx !== S.idx) bad('Too late, the next song is playing');
-      if (owner(S) === id) bad("It's your own song, keep it for later");
+      if (owners(S, owner(S)).includes(id)) bad("It's your own song, keep it for later");
       const a = ((S.answers[owner(S)] ??= {})[id] ??= { title: '', artist: '', who: null });
       if (a.done) bad('You already locked your answer');
       if (!me[m.act] || a[m.act]) bad('You have none to use');
       me[m.act]--;
       a[m.act] = true;
       if (m.act === 'spy') {
-        const suspects = S.order.filter(o => o !== id);
-        a.cleared = shuffle(suspects.filter(o => o !== owner(S))).slice(0, Math.max(1, Math.floor(suspects.length / 2)));
+        const suspects = allPickers(S).filter(o => o !== id);
+        a.cleared = shuffle(suspects.filter(o => !owners(S, owner(S)).includes(o))).slice(0, Math.max(1, Math.floor(suspects.length / 2)));
       }
       return;
     }
@@ -327,7 +337,7 @@ export function tvView(S) {
     v.song = song(S.picks[owner(S)]);
     v.rows = votable(S, owner(S)).map(a => ({ id: a.id, title: a.title, artist: a.artist, ...(S.resolved && { ok: verdict(S, owner(S), a) }) }));
   }
-  if (S.phase === 'pickers') v.reveal = S.order.map(o => ({ id: o, ...song(S.picks[o]), curse: S.curses[o], caught: answersFor(S, o).filter(a => a.who === o).map(a => a.id), incognito: incognito(S, o), ...(S.resolved && { off: offTheme(S, o) }) }));
+  if (S.phase === 'pickers') v.reveal = S.order.flatMap(o => owners(S, o).map(id => ({ id, ...song(S.picks[id]), curse: S.curses[id], caught: answersFor(S, o).filter(a => a.who === id).map(a => a.id), incognito: incognito(S, o), busted: busted(S, o, id), same: owners(S, o).filter(x => x !== id), ...(S.resolved && { off: offTheme(S, id) }) })));
   if (['results', 'final'].includes(S.phase)) { v.ranking = ranked(S).map(p => p.id); v.gains = S.gains; }
   if (S.phase === 'shop') v.shopEnds = S.shopEnds;
   if (S.phase === 'heist') Object.assign(v, heistView(S), { preview: S.heists[S.idx].song?.preview });
@@ -344,7 +354,7 @@ export function phoneView(S, id) {
   if (S.phase === 'pick') { v.sitOut = !isPicker(S, id); v.curse = S.curses[id]; v.picked = S.picks[id] && song(S.picks[id]); }
   if (S.phase === 'listen') {
     const a = S.answers[o]?.[id] ?? {};
-    v.mine = o === id; v.suspects = S.order.filter(x => x !== id); v.cleared = a.cleared ?? []; v.doubled = !!a.double; v.done = !!a.done;
+    v.mine = owners(S, o).includes(id); v.suspects = allPickers(S).filter(x => x !== id); v.cleared = a.cleared ?? []; v.doubled = !!a.double; v.done = !!a.done;
     v.saved = { title: a.title ?? '', artist: a.artist ?? '', who: a.who ?? null };
   }
   if (S.phase === 'review') {

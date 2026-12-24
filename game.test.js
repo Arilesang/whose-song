@@ -142,6 +142,32 @@ test('big groups take turns picking, and curses wait for that turn', () => {
   assert.deepEqual(Object.values(counts), Array(16).fill(2));
 });
 
+test('busted when everyone knows, and a shared song is played once and costs both', () => {
+  const S = table(4);
+  Object.assign(S, { phase: 'pick', round: 1, theme: { text: G.FREE } });
+  const shared = { title: 'Africa', artist: 'Toto', preview: 'x', art: '' };
+  G.act(S, 'p0', { act: 'pick', song: shared });
+  G.act(S, 'p1', { act: 'pick', song: { ...shared, title: 'Africa (Remastered)' } });
+  G.act(S, 'p2', { act: 'pick', song: song(2) });
+  G.act(S, 'p3', { act: 'pick', song: song(3) });
+  assert.equal(S.order.length, 3);
+  const o = S.order.find(x => ['p0', 'p1'].includes(x)), twin = o === 'p0' ? 'p1' : 'p0';
+  S.idx = S.order.indexOf(o);
+  assert(G.phoneView(S, 'p0').mine && G.phoneView(S, 'p1').mine);
+  assert.equal(G.phoneView(S, 'p2').suspects.length, 3);
+  S.players[2].spy = 1;
+  G.act(S, 'p2', { act: 'spy', idx: S.idx });
+  assert.deepEqual(G.phoneView(S, 'p2').cleared, ['p3']);
+  S.players.forEach(p => p.points = 1000);
+  S.answers = { [o]: { p2: { who: o }, p3: { who: twin } }, p2: { p0: { who: 'p2' }, p1: { who: 'p2' }, p3: { who: 'p2' } }, p3: { p0: { who: 'p3' } } };
+  S.phase = 'pickers';
+  assert.equal(G.tvView(S).reveal.length, 4);
+  assert.deepEqual(G.tvView(S).reveal.find(r => r.id === 'p1').same, ['p0']);
+  G.scoreRound(S);
+  // p0: two right guesses - same song; p1: one - same; p2: one right, busted 50 x 4; p3: two right, one single guess is not a bust
+  assert.deepEqual(S.players.map(p => p.points), [1150, 1050, 900, 1200]);
+});
+
 test('curses are visible at once, who set them only at the end of the round', () => {
   const S = table(3);
   Object.assign(S, { phase: 'shop', round: 1, theme: { text: G.FREE } });

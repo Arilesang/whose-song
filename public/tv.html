@@ -47,7 +47,7 @@ const SCREENS = {
       <p>${v.resolved ? '' : t('Vote on your phones: did they get it right?')}</p></div>`,
   pickers: () => `<div class="col" style="width:100%"><h2>${t('Who picked what')}</h2><div class="grid">${v.reveal.map(r => `<div class="card"><img src="${esc(r.art)}" alt=""><div>
       <div style="font-size:1.35em">${chip(r.id)}</div><div>${esc(r.title)}</div><small>${esc(r.artist)}</small>${r.curse ? `<small class="curse">😈 ${esc(t('Your song {0}.', t(r.curse)))}</small>` : ''}
-      <small>${r.caught.length ? '🔍 ' + esc(t('Caught by {0}', r.caught.map(id => P(id).name).join(', '))) : r.incognito ? '👻 ' + t('Incognito! Nobody knew') : t('Nobody guessed')}</small>${r.off ? `<b class="no">🚫 ${t('Off theme!')}</b>` : ''}</div></div>`).join('')}</div>
+      <small>${r.busted ? `<b class="no">🚨 ${t('Busted! Everyone knew')}</b>` : r.caught.length ? '🔍 ' + esc(t('Caught by {0}', r.caught.map(id => P(id).name).join(', '))) : r.incognito ? '👻 ' + t('Incognito! Nobody knew') : t('Nobody guessed')}</small>${r.same.length ? `<small><b>👯 ${esc(t('Same song as {0}', r.same.map(id => P(id).name).join(', ')))}</b></small>` : ''}${r.off ? `<b class="no">🚫 ${t('Off theme!')}</b>` : ''}</div></div>`).join('')}</div>
       <p>${v.resolved ? '' : t('Vote on your phones: was anyone off theme?')}</p>${cursedBy()}</div>`,
   results: () => `<div class="col" style="width:100%"><h2>${t('After round {0}', v.round)}</h2>${board(true)}${cursedBy()}</div>`,
   shop: () => `<div class="col"><h1>${t('The shop is open')}</h1><p>${t('Most Gold Records wins. What are you buying?')}</p><p>🕵️ ${t('Spy')} &nbsp; 🎲 ${t('Double or Nothing')} &nbsp; 😈 ${t('Curse')} &nbsp; 🦹 ${t('Heist')}</p><h2 id="clock"></h2></div><div class="col">${board(false)}</div>`,

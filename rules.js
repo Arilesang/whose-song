@@ -17,7 +17,9 @@ export function rules(lang) {
 </ol>
 <h3>${t('Points')}</h3>
 ${table([[t('🎵 Right title'), '+' + P.title], [t('🎤 Right artist'), '+' + P.artist], [t('🔍 Guessed who picked it'), '+' + P.who],
-    [t('👻 Incognito: people guess who picked your song, and nobody gets it right'), '+' + t('{0} × players', P.incognitoPerPlayer)], [t('🚫 Voted off theme (and no Incognito bonus)'), '−' + P.offTheme]])}
+    [t('👻 Incognito: people guess who picked your song, and nobody gets it right'), '+' + t('{0} × players', P.incognitoPerPlayer)],
+    [t('🚨 Busted: everyone who guesses knows it was you (two guesses at least)'), '−' + t('{0} × players', P.bustedPerPlayer)],
+    [t('👯 Same song: someone else picked it too. You each lose points'), '−' + P.same], [t('🚫 Voted off theme (and no Incognito bonus)'), '−' + P.offTheme]])}
 <p>${t('You never go below zero.')}</p>
 <h3>${t('The shop')}</h3>
 ${table(Object.entries(SHOP).map(([k, i]) => [`<b>${i.icon ?? '<span class="gold"></span>'} ${t(i.name)}</b><small>${t(i.text, i.n)}</small><small><i>${t(i.how)}</i></small>`,

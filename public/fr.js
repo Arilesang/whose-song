@@ -16,8 +16,8 @@ globalThis.FR = {
   '{0} is cursed!': '{0} a une malédiction!', 'Your song {0}.': 'Ta chanson {0}.',
   'What is it? Whose is it?': "C'est quoi? C'est à qui?", 'Title': 'Titre', 'Artist': 'Artiste', 'Who picked it': "Qui l'a choisie", 'Play the clip': "Jouer l'extrait",
   'Nobody even tried to name it!': "Personne n'a même essayé!", 'Vote on your phones: did they get it right?': 'Votez sur vos téléphones : ont-ils la bonne réponse?',
-  'Who picked what': 'Qui a choisi quoi', 'Caught by {0}': 'Démasqué par {0}', 'Incognito! Nobody knew': "Incognito! Personne n'a trouvé", 'Nobody guessed': "Personne n'a deviné",
-  'Off theme!': 'Hors thème!', 'Vote on your phones: was anyone off theme?': "Votez sur vos téléphones : quelqu'un est-il hors thème?",
+  'Who picked what': 'Qui a choisi quoi', 'Caught by {0}': 'Deviné par {0}', 'Incognito! Nobody knew': "Incognito! Personne n'a trouvé", 'Nobody guessed': "Personne n'a deviné",
+  'Off theme!': 'Hors thème!', 'Busted! Everyone knew': 'Démasqué! Tout le monde savait', 'Same song as {0}': 'Même chanson que {0}', 'Vote on your phones: was anyone off theme?': "Votez sur vos téléphones : quelqu'un est-il hors thème?",
   '{0} cursed {1}': '{0} a jeté une malédiction à {1}', 'After round {0}': 'Après la manche {0}',
   'The shop is open': 'La boutique est ouverte', 'Most Gold Records wins. What are you buying?': "Le plus de disques d'or gagne. Qu'achetez-vous?", '{0} seconds': '{0} secondes',
   '{0} steals the record!': '{0} vole le disque!', '{0} keeps the record!': '{0} garde son disque!', 'Nobody knew it!': 'Personne ne le savait!', 'Heist!': 'Cambriolage!',
@@ -61,7 +61,7 @@ globalThis.FR = {
   'Search is busy. Wait a few seconds and try again.': 'La recherche est occupée. Attends quelques secondes et réessaie.',
 
   // Points and items
-  '🎵 Titles': '🎵 Titres', '🎤 Artists': '🎤 Artistes', '🔍 Who picked it': "🔍 Qui l'a choisie", '👻 Incognito': '👻 Incognito', '🚫 Off theme': '🚫 Hors thème', '🎲 Double or Nothing': '🎲 Quitte ou double',
+  '🎵 Titles': '🎵 Titres', '🎤 Artists': '🎤 Artistes', '🔍 Who picked it': "🔍 Qui l'a choisie", '👻 Incognito': '👻 Incognito', '🚫 Off theme': '🚫 Hors thème', '🚨 Busted': '🚨 Démasqué', '👯 Same song': '👯 Même chanson', '🎲 Double or Nothing': '🎲 Quitte ou double',
   'Gold Record': "Disque d'or", 'Most Gold Records wins. One per shop visit, no limit in the last shop.': "Le plus de disques d'or gagne. Un par visite, sans limite à la dernière boutique.", 'Counts as soon as you buy it.': "Compte dès l'achat.",
   'Spy': 'Espion', 'Clears half the suspects for one song.': 'Élimine la moitié des suspects pour une chanson.', 'Tap it while a song plays, before you lock your answer.': "Touche-le pendant qu'une chanson joue, avant d'envoyer ta réponse.",
   'Double or Nothing': 'Quitte ou double', 'Doubles your points for one song. A wrong title costs you {0}.': 'Double tes points pour une chanson. Un mauvais titre te coûte {0}.',
@@ -89,7 +89,7 @@ globalThis.FR = {
   // Messages from the server
   'Enter your name': 'Entre ton nom', 'That name is taken': 'Ce nom est déjà pris', 'The game is full': 'La partie est complète', 'You need at least 2 players': 'Il faut au moins 2 joueurs',
   'Nobody has picked a song yet': "Personne n'a encore choisi de chanson", 'Not possible right now': 'Impossible pour le moment', 'Join the game first': "Rejoins d'abord la partie", 'Too late, the game moved on': 'Trop tard, la partie a continué',
-  'Not your turn to choose': "Ce n'est pas à toi de choisir", 'You pick in another round': 'Tu choisis à une autre manche', 'Already taken! Pick another song': 'Déjà prise! Choisis une autre chanson',
+  'Not your turn to choose': "Ce n'est pas à toi de choisir", 'You pick in another round': 'Tu choisis à une autre manche',
   'Too late, the next song is playing': 'Trop tard, la prochaine chanson joue', "It's your own song, keep it for later": "C'est ta propre chanson, garde-le pour plus tard", 'You already locked your answer': 'Ta réponse est déjà envoyée',
   'You have none to use': "Tu n'en as pas", 'Voting is closed': 'Le vote est fermé', 'Unknown item': 'Objet inconnu', 'You already left the shop': 'Tu as déjà quitté la boutique', 'No more rounds to use it in': "Il ne reste plus de manche pour l'utiliser",
   'Not enough points': 'Pas assez de points', 'Choose a player': 'Choisis un joueur', 'One Gold Record per visit': "Un disque d'or par visite", 'They are already cursed': 'Cette personne a déjà une malédiction',
@@ -109,6 +109,8 @@ globalThis.FR = {
   '<b>Shop.</b> 60 seconds to spend your points.': '<b>Boutique.</b> 60 secondes pour dépenser tes points.',
   'Points': 'Points', '🎵 Right title': '🎵 Bon titre', '🎤 Right artist': '🎤 Bon artiste', '🔍 Guessed who picked it': "🔍 Deviner qui l'a choisie",
   '👻 Incognito: people guess who picked your song, and nobody gets it right': "👻 Incognito : on essaie de deviner qui a choisi ta chanson, et personne ne trouve", '🚫 Voted off theme (and no Incognito bonus)': '🚫 Jugée hors thème (et pas de bonus Incognito)',
+  '🚨 Busted: everyone who guesses knows it was you (two guesses at least)': "🚨 Démasqué : tous ceux qui devinent savent que c'est toi (au moins deux réponses)",
+  '👯 Same song: someone else picked it too. You each lose points': "👯 Même chanson : quelqu'un d'autre l'a choisie aussi. Vous perdez chacun des points",
   '{0} × players': '{0} × joueurs', '({0} at most)': '(maximum {0})', 'You never go below zero.': 'Tu ne descends jamais sous zéro.',
   'Example: with 6 players, a Gold Record costs {0} and Incognito earns {1}. After the last round, the shop only sells Gold Records and Heists. Unused items are kept for later rounds.': "Exemple : à 6 joueurs, un disque d'or coûte {0} et Incognito rapporte {1}. Après la dernière manche, la boutique vend seulement des disques d'or et des cambriolages. Les objets non utilisés sont gardés pour les manches suivantes.",
   'Possible themes': 'Thèmes possibles', 'Possible curses': 'Malédictions possibles',
