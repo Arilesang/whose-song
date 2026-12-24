@@ -73,6 +73,7 @@ The only dependency is `qrcode`. No build step, no framework: keep it that way.
 | A change is missing on the live site | Not deployed, see above. Then refresh open pages |
 | Site takes about a minute to load | Free plan was asleep. An open TV page pings every 4 minutes to keep it awake |
 | "That game was not found" | Wrong code, or the server restarted and no TV page is open to restore the room |
+| Apple refuses the server (Render hits the limit fast) | The server hands the request to the open TV page (`ask` event in `tv.html`, `askTv` in `server.js`), which searches from its own connection |
 | "Too many searches" | Apple's limit. Wait a few seconds |
 | No sound | The browser needs one click first: press Play the clip. Check the PC's audio output |
 | Game stuck | Click the player's name next to "Waiting for", or the main button, on the TV |

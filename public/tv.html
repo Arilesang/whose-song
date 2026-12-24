@@ -10,6 +10,7 @@
 <div class="tv" id="app"></div>
 <dialog id="rules" aria-labelledby="rules-title"><div class="rules-head"><h2 id="rules-title"></h2><form method="dialog"><button class="main" id="rules-close">✕</button></form></div><div id="rules-body"></div></dialog>
 <audio id="audio" preload="auto"></audio>
+<div id="sound" hidden></div>
 <script src="/fr.js"></script>
 <script src="/common.js"></script>
 <script>
@@ -34,7 +35,7 @@ const SCREENS = {
   lobby: () => `<div class="qr"><img src="/qr.svg?r=${v.code}" alt="${t('QR code to join')}"></div>
     <div class="col" style="flex:1"><h1>${t('Whose Song Is It?')}</h1>
       <p>${t('Scan the code with your phone, or go to {0} and enter {1}', `<b>${esc(v.joinUrl.split('/')[2])}</b>`, `<b class="code">${v.code}</b>`)}</p>
-      <div class="people">${v.players.map(p => `<button data-act="away" data-id="${p.id}" title="${esc(t('Remove {0}', p.name))}">${chip(p.id)}</button>`).join('') || t('Waiting for the first player…')}</div>
+      <div class="people">${v.players.map(p => `<button data-act="away" data-id="${p.id}" title="${esc(t('Remove {0}', p.name))}">${chip(p.id)}</button>`).join('') || t('Waiting for the first player…')}</div>${v.players.length ? `<small>${t('Click a name to remove it')}</small>` : ''}
       <p>${t('Rounds:')} <button data-act="rounds" data-n="${v.rounds - 1}" aria-label="${t('Fewer rounds')}">−</button> <b>${v.rounds}</b> <button data-act="rounds" data-n="${v.rounds + 1}" aria-label="${t('More rounds')}">+</button> ${v.players.length > 1 ? t('about {0} minutes', Math.round(v.rounds * (Math.min(8, v.players.length) * .85 + 2.5) / 5) * 5) : ''}</p></div>`,
   theme: () => `<div class="col">${v.round === v.rounds ? `<p>${t('Final round, everything counts double')}</p>` : ''}<h1>${esc(t('{0} is choosing the theme', P(v.chooser).name))}</h1><p>${t('Last place gets the power. Three secret cards, one choice.')}</p></div>`,
   pick: () => `<div class="col"><p>${v.theme.double ? t('Final round, everything counts double') : t('Pick a song on your phone')}</p><h1>${esc(t(v.theme.text))}</h1>
@@ -67,18 +68,20 @@ const NEXT = { next: 'Next', vote: 'Close the vote', lobby: 'Start the game', th
 
 function clock() { const c = document.getElementById('clock'); if (c && shopEnds) c.textContent = t('{0} seconds', Math.max(0, Math.ceil((shopEnds - Date.now()) / 1000))); }
 setInterval(clock, 500);
-function play() { audio.currentTime = 0; audio.play().catch(() => {}); }
+function play() { audio.currentTime = 0; audio.play().then(() => soundOff(false)).catch(e => soundOff(e.name === 'NotAllowedError')); }
+function soundOff(off) { const b = document.getElementById('sound'); b.hidden = !off; b.textContent = '🔇 ' + t('Click anywhere to turn on the sound'); }
+document.addEventListener('click', () => { if (!document.getElementById('sound').hidden) play(); navigator.wakeLock?.request('screen').catch(() => {}); }); // also keeps the screen awake
 function render() {
   document.body.dataset.phase = v.phase;
   const wait = v.waiting.filter(id => v.players.some(p => p.id === id));
   app.className = 'tv' + (v.players.length > 6 ? ' crowd ' + v.phase : '');
   app.innerHTML = `${v.round ? `<div class="head"><span>${t('Round {0} of {1}', v.round, v.rounds)}${v.round === v.rounds ? ' ×2' : ''}</span><span>${v.theme ? esc(t(v.theme.text)) : ''}</span></div>` : ''}
     <main>${SCREENS[v.phase]()}</main>
-    <footer><span>${wait.length > 6 ? t('Waiting for {0} players', wait.length) : wait.length ? t('Waiting for') + ' ' + wait.map(id => `<button data-act="away" data-id="${id}" title="${esc(t('Stop waiting for {0}', P(id).name))}">${chip(id)}</button>`).join(' ') : ['listen', 'review', 'heist'].includes(v.phase) ? t('Previews provided courtesy of iTunes') : ''}</span>
+    <footer><span>${wait.length > 6 ? t('Waiting for {0} players', wait.length) : wait.length ? t('Waiting for') + ' ' + wait.map(id => `<button data-act="away" data-id="${id}" title="${esc(t('Stop waiting for {0}', P(id).name))}">${chip(id)}</button>`).join(' ') + ` <small>${t('Click a name to skip them')}</small>` : ['listen', 'review', 'heist'].includes(v.phase) ? t('Previews provided courtesy of iTunes') : ''}</span>
     <span class="row"><button data-act="lang">${lang === 'fr' ? 'English' : 'Français'}</button><button data-act="rules">📖 ${t('Rulebook')}</button>${v.round && v.phase !== 'final' ? `<button data-act="restart">${t('Start over')}</button>` : ''}<button class="main" data-act="next">${t((v.resolved ? '' : NEXT[v.phase]) || NEXT[v.resolved ? 'next' : 'vote'])}</button></span></footer>`;
   clock();
   const key = v.preview ? `${v.phase}/${v.round}/${v.idx}` : '';
-  if (key !== playing) { playing = key; if (key) { audio.src = v.preview; audio.loop = v.phase === 'review'; play(); } else audio.pause(); }
+  if (key !== playing) { playing = key; if (key) { audio.src = v.preview; audio.loop = true; play(); } else audio.pause(); }
 }
 for (const e of ['play', 'pause', 'ended']) audio.addEventListener(e, () => document.querySelector('.disc')?.classList.toggle('on', !audio.paused));
 
@@ -98,9 +101,15 @@ async function connect() {
     const r = await fetch('/room', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(mem) });
     if (!r.ok) throw 0;
     Object.assign(mem, await r.json());
-    es = new EventSource('/events?' + new URLSearchParams({ r: mem.code, key: mem.key }));
+    es = new EventSource('/events?' + new URLSearchParams({ r: mem.code, key: mem.key, helps: 1 }));
     es.onmessage = e => { v = JSON.parse(e.data); shopEnds = v.shopLeft && Date.now() + v.shopLeft; render(); };
     es.addEventListener('backup', e => { mem.state = JSON.parse(e.data); localStorage.tv = JSON.stringify(mem); });
+    es.addEventListener('ask', async e => { // the server's connection is over Apple's limit: search from here
+      const { id, url } = JSON.parse(e.data);
+      let results = null;
+      try { const r = await fetch(url); if (r.ok) results = (await r.json()).results.map(({ trackName, artistName, artistId, artworkUrl100, previewUrl, releaseDate }) => ({ trackName, artistName, artistId, artworkUrl100, previewUrl, releaseDate })); } catch {}
+      fetch('/api', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ r: mem.code, key: mem.key, act: 'apple', id, results }) }).catch(() => {});
+    });
     es.onerror = () => { if (es.readyState === EventSource.CLOSED) setTimeout(connect, 1500); };
   } catch { setTimeout(connect, 2000); }
 }

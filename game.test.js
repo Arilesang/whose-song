@@ -241,6 +241,34 @@ test('every text in the game has a French version', () => {
   assert.deepEqual(Object.keys(FR).filter(s => !used.has(s)), [], 'unused translations');
 });
 
+test('chaos: late arrivals, people leaving, shared songs and wrong taps never break a game', () => {
+  const rnd = a => a[Math.floor(Math.random() * a.length)], maybe = p => Math.random() < p;
+  for (let g = 0; g < 60; g++) {
+    const S = table(2 + g % 12);
+    S.rounds = 2 + g % 4;
+    for (let step = 0; S.phase !== 'final'; step++) {
+      assert(step < 6000, `stuck in ${S.phase}`);
+      if (maybe(.004) && S.players.length < 16) G.join(S, `late${step}`, `tok${step}`, `L${step}`);
+      if (maybe(.01)) G.host(S, { act: 'away', id: S.phase === 'lobby' ? null : rnd(S.players).id });
+      if (S.phase === 'heist' && maybe(.7)) S.heists[S.idx].song ??= song('hit');
+      const gold = S.players.reduce((a, p) => a + p.gold, 0), id = maybe(.8) ? G.waiting(S)[0] ?? rnd(S.players).id : rnd(S.players).id, any = () => rnd(S.players).id;
+      const tv = G.tvView(S);
+      for (const p of S.players) {
+        const v = G.phoneView(S, p.id);
+        assert(!JSON.stringify(v).includes(`"${p.token}"`));
+        if (S.phase === 'listen' || S.phase === 'theme' || S.phase === 'pick') assert.equal(v.cursedBy ?? tv.cursedBy ?? v.reveal, undefined);
+      }
+      if (tv.rows && S.phase === 'review') assert(tv.rows.every(r => S.players.some(p => p.id === r.id)));
+      const action = rnd([{ act: 'theme', text: S.cards[0] }, { act: 'pick', song: song(rnd([1, 2, 3, id])) }, { act: 'answer', idx: S.idx, title: rnd(['', 'Song 1', 'x']), who: any(), done: maybe(.7) }, { act: rnd(['spy', 'double']), idx: S.idx },
+        { act: 'vote', idx: S.idx, votes: { [any()]: { title: true } } }, { act: 'themeVote', off: { [any()]: true } }, { act: 'buy', item: rnd(Object.keys(G.SHOP)), target: any() }, { act: 'leave' }, { act: 'steal', idx: S.idx, guess: rnd(['nope', 'song hit']) }]);
+      try { if (maybe(.12)) G.host(S, { act: 'next', phase: S.phase, idx: S.idx, resolved: S.resolved }); else G.act(S, id, action); } catch (e) { if (!e.user) throw e; }
+      assert(S.players.every(p => p.points >= 0 && p.gold >= 0 && p.spy >= 0 && p.double >= 0));
+      if (action.act === 'steal') assert.equal(S.players.reduce((a, p) => a + p.gold, 0), S.phase === 'lobby' ? 0 : gold, 'a heist moves a record, never makes one');
+    }
+    assert.equal(G.tvView(S).ranking.length, S.players.length);
+  }
+});
+
 test('a whole random game reaches the final', () => {
   for (let g = 0; g < 45; g++) {
     const S = table(2 + g % 15);

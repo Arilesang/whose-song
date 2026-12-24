@@ -9,3 +9,5 @@ export const HITS = [
   ['Complicated', 'Avril Lavigne'], ['Summer of \'69', 'Bryan Adams'], ['Hotel California', 'Eagles'], ['Hey Jude', 'The Beatles'], ['Let It Go', 'Idina Menzel'],
   ['Thriller', 'Michael Jackson'], ['Footloose', 'Kenny Loggins'], ['Macarena', 'Los Del Rio'], ['Jolene', 'Dolly Parton'], ['Respect', 'Aretha Franklin'],
 ];
+// Artists from library.json whose biggest songs also play in heists.
+export const HEIST_STARS = ['Édith Piaf', 'Jacques Brel', 'Charles Aznavour', 'Joe Dassin', 'Claude François', 'Johnny Hallyday', 'Dalida', 'Michel Sardou', 'France Gall', 'Francis Cabrel', 'Daniel Balavoine', 'Céline Dion', 'Stromae'];

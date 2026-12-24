@@ -30,6 +30,7 @@ globalThis.FR = {
   'Previews provided courtesy of iTunes': "Extraits fournis gracieusement par iTunes", 'Start over': 'Recommencer',
   'Start over? All points and Gold Records go back to zero.': "Recommencer? Tous les points et les disques d'or reviennent à zéro.",
   'Stop waiting for {0}? They are back in as soon as they tap something.': "Ne plus attendre {0}? Un simple toucher sur son téléphone suffit pour revenir dans la partie.",
+  'Click anywhere to turn on the sound': 'Cliquez n’importe où pour activer le son', 'Click a name to skip them': 'cliquez sur un nom pour continuer sans attendre', 'Click a name to remove it': 'Cliquez sur un nom pour le retirer',
   'Getting the records out…': 'On sort les disques…',
 
   // Phone
@@ -50,6 +51,7 @@ globalThis.FR = {
   'Nothing found. Try the title and the artist.': 'Rien trouvé. Essaie avec le titre et l’artiste.',
   'Answer locked': 'Réponse envoyée', 'Song {0} of {1}': 'Chanson {0} de {1}', 'This one is yours! Act natural and type something.': "C'est la tienne! Reste naturel et écris quelque chose.",
   'Song title': 'Titre de la chanson', 'Artist (bonus)': 'Artiste (bonus)', 'Who picked it?': "Qui l'a choisie?", 'Lock my answer': 'Envoyer ma réponse',
+  'Who picked it? Choose a name, or tap again to send without one.': "Qui l'a choisie? Choisis un nom, ou touche encore pour envoyer sans nom.", 'You can still buy a Gold Record! Tap again to leave without it.': "Tu peux encore acheter un disque d'or! Touche encore pour partir sans.", 'Last shop! Spend your points on Gold Records now.': "Dernière boutique! Dépense tes points en disques d'or maintenant.",
   'Vote sent': 'Vote envoyé', 'The results are in': 'Les résultats sont là', 'Did they get it?': 'Ont-ils trouvé?', 'Send my votes': 'Envoyer mes votes',
   'Who picked what?': 'Qui a choisi quoi?', 'Off theme?': 'Hors thème?', 'A majority costs them points.': 'Une majorité leur coûte des points.', 'Off theme': 'Hors thème', 'It fits': 'Ça va',
   '{0} cursed you!': "{0} t'a jeté une malédiction!",
@@ -87,7 +89,7 @@ globalThis.FR = {
   'A song another player would pick': "Une chanson qu'un autre joueur choisirait", 'Your entrance music': "Ta musique d'entrée", 'Christmas songs': 'Chansons de Noël',
 
   // Messages from the server
-  'Enter your name': 'Entre ton nom', 'That name is taken': 'Ce nom est déjà pris', 'The game is full': 'La partie est complète', 'You need at least 2 players': 'Il faut au moins 2 joueurs',
+  'Enter your name': 'Entre ton nom', 'That name is already playing. If it is you, close your other page and wait a few seconds': "Ce nom joue déjà. Si c'est toi, ferme ton autre page et attends quelques secondes", 'Only one suspect, keep your Spy': 'Un seul suspect, garde ton Espion', 'The game is full': 'La partie est complète', 'You need at least 2 players': 'Il faut au moins 2 joueurs',
   'Nobody has picked a song yet': "Personne n'a encore choisi de chanson", 'Not possible right now': 'Impossible pour le moment', 'Join the game first': "Rejoins d'abord la partie", 'Too late, the game moved on': 'Trop tard, la partie a continué',
   'Not your turn to choose': "Ce n'est pas à toi de choisir", 'You pick in another round': 'Tu choisis à une autre manche',
   'Too late, the next song is playing': 'Trop tard, la prochaine chanson joue', "It's your own song, keep it for later": "C'est ta propre chanson, garde-le pour plus tard", 'You already locked your answer': 'Ta réponse est déjà envoyée',

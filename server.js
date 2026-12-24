@@ -4,7 +4,7 @@ import dgram from 'node:dgram';
 import { randomUUID, randomInt } from 'node:crypto';
 import QRCode from 'qrcode';
 import * as G from './game.js';
-import { HITS } from './hits.js';
+import { HITS, HEIST_STARS } from './hits.js';
 import { rules } from './rules.js';
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -37,6 +37,7 @@ function openRoom(m) {
   if (!back) do code = Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join(''); while (rooms.has(code));
   const room = { code, key: back ? m.key : randomUUID(), S: back ? { ...G.newGame(), ...m.state, shopEnds: null } : G.newGame(), streams: new Set(), used: Date.now(), hunting: false };
   rooms.set(code, room);
+  if (back) changed(room); // restarts the shop clock or the heist song search
   return room;
 }
 
@@ -44,8 +45,8 @@ const byToken = (room, t) => t && room.S.players.find(p => p.token === t);
 function push(room) {
   const { S } = room;
   for (const c of room.streams) {
-    const body = JSON.stringify(c.tv ? { ...G.tvView(S), code: room.code, joinUrl: c.joinUrl, shopLeft: S.shopEnds && S.shopEnds - Date.now() } : G.phoneView(S, byToken(room, c.token)?.id));
-    if (body !== c.sent) { c.sent = body; c.res.write(`data: ${body}\n\n`); }
+    const view = c.tv ? { ...G.tvView(S), code: room.code, joinUrl: c.joinUrl } : G.phoneView(S, byToken(room, c.token)?.id), body = JSON.stringify(view);
+    if (body !== c.sent) { c.sent = body; c.res.write(`data: ${JSON.stringify({ ...view, shopLeft: S.phase === 'shop' && S.shopEnds ? S.shopEnds - Date.now() : null })}\n\n`); }
   }
   room.backup ??= setTimeout(() => { room.backup = null; for (const c of room.streams) if (c.tv) c.res.write(`event: backup\ndata: ${JSON.stringify(room.S)}\n\n`); }, 1000);
 }
@@ -70,71 +71,104 @@ async function heistSong(room) {
   const need = () => S.phase === 'heist' && !S.resolved && !S.heists[S.idx].song;
   if (room.hunting || !need()) return;
   room.hunting = true;
-  for (let tries = 0; tries < 5 && need(); tries++) {
+  const use = (h, s) => { if (s && need() && S.heists[S.idx] === h) { h.song = s; changed(room); } };
+  const classic = () => { const left = classics.filter(s => !S.usedHits.includes(s.title)); return left.length ? left[randomInt(left.length)] : null; };
+  for (let tries = 0; tries < 3 && need(); tries++) {
     const h = S.heists[S.idx];
+    if (tries === 2 || randomInt(2)) { const s = classic(); if (s) { S.usedHits.push(s.title); use(h, s); continue; } }
     const left = HITS.filter(([t]) => !S.usedHits.includes(t)), pool = left.length ? left : HITS;
     const [title, artist] = pool[randomInt(pool.length)];
     S.usedHits.push(title);
     try {
-      const s = (await search(`${title} ${artist}`)).find(s => G.looksRight(s.title, title, true) && G.looksRight(artist, s.artist));
-      if (s && need() && S.heists[S.idx] === h) { h.song = s; changed(room); }
-    } catch (e) { console.error('Heist song search failed:', e.message); await new Promise(r => setTimeout(r, 2000)); }
+      const s = (await search(`${title} ${artist}`, room)).find(s => G.looksRight(s.title, title, true) && G.looksRight(artist, s.artist));
+      use(h, s);
+    } catch (e) { console.error('Heist song search failed:', e.message); }
   }
   room.hunting = false;
 }
 
 // Songs of likely artists, built by tools/build-library.mjs: found even when Apple refuses requests.
 const LIB = new URL('./library.json', import.meta.url), library = fs.existsSync(LIB) ? JSON.parse(fs.readFileSync(LIB, 'utf8')) : {};
-const known = Object.entries(library).flatMap(([star, songs]) => songs.map(([title, artist, art, preview, year]) => ({ star, title, artist, art, preview, year })));
+const known = Object.entries(library).flatMap(([star, songs]) => songs.map(([title, artist, art, preview, year]) => {
+  const text = `${G.normalize(title)} ${G.normalize(artist)} ${G.normalize(star)}`;
+  return { star, title, artist, art, preview, year, text: ` ${text} `, words: [...new Set(text.split(' '))] };
+}));
+// Famous enough for a heist: the most popular songs of these artists.
+const classics = HEIST_STARS.flatMap(star => known.filter(s => s.star === star).slice(0, 4)).map(({ title, artist, art, preview }) => ({ title, artist, art, preview }));
 function fromLibrary(q) {
-  const exact = known.filter(s => G.covers(q, { title: s.title, artist: `${s.artist} ${s.star}` }));
+  const words = G.keywords(q);
+  if (!words.length) return { songs: [], sure: false };
+  const exact = known.filter(s => words.every(w => s.text.includes(/^\d+$/.test(w) ? ` ${w} ` : ` ${w}`)));
   if (exact.length) return { songs: exact, sure: true };
-  const words = G.closeness(q, q), close = words < 2 ? [] : known.filter(s => G.closeness(q, `${s.title} ${s.artist} ${s.star}`) === words); // spelling mistakes
+  const close = words.length < 2 ? [] : known.filter(s => words.every(w => s.words.some(x => G.near(w, x)))); // spelling mistakes
   if (close.length) return { songs: close, sure: true };
-  return { songs: known.filter(s => G.allClose(s.star, q)), sure: false }; // the artist at least
+  const stars = Object.keys(library).filter(star => G.allClose(star, q)); // the artist at least
+  return { songs: known.filter(s => stars.includes(s.star)), sure: false };
 }
 
 const searches = new Map(), catalogues = new Map();
-// Apple allows a limited number of requests a minute, shared by all players. Everyone's first look always goes
-// through; the wider search stops while requests are running high, so a full room never locks itself out.
-const WIDE_LIMIT = 40;
-let asked = [];
-const roomToSearch = () => (asked = asked.filter(t => Date.now() - t < 60_000)).length < WIDE_LIMIT;
-const spare = () => { if (!roomToSearch()) throw new Error('saving requests for other players'); };
-async function askApple(path, params) {
-  let r;
-  for (let tries = 0; tries < 3; tries++) { // a big group searching at once can hit Apple's limit: wait and retry
+// Apple allows a limited number of requests a minute from one connection. When it refuses this server, the TV
+// page asks instead, from the family's own connection. The wider search stops while requests are running high.
+const WIDE_LIMIT = 40, REST = 45_000;
+let asked = [], refusedUntil = 0;
+const errands = new Map(); // id -> resolve, for requests handed to a TV
+const helper = room => (room && Date.now() > (room.tvRestsUntil ?? 0) ? [...room.streams].find(c => c.helps) : null);
+function spare(room) {
+  asked = asked.filter(t => Date.now() - t < 60_000);
+  if ((Date.now() < refusedUntil && !helper(room)) || asked.length >= WIDE_LIMIT * (helper(room) ? 2 : 1)) throw new Error('saving requests for other players');
+}
+async function askTv(room, url) {
+  const tv = helper(room);
+  if (!tv) return null;
+  const id = randomUUID();
+  const results = await new Promise(done => {
+    errands.set(id, done); setTimeout(() => done(null), 7000);
+    tv.res.write(`event: ask\ndata: ${JSON.stringify({ id, url })}\n\n`);
+  });
+  errands.delete(id);
+  if (!results) room.tvRestsUntil = Date.now() + REST;
+  return results;
+}
+async function askApple(path, params, room) {
+  const url = `https://itunes.apple.com/${path}?${new URLSearchParams(params)}`;
+  for (let tries = 0; tries < 2; tries++) {
     asked.push(Date.now());
-    r = await fetch(`https://itunes.apple.com/${path}?${new URLSearchParams(params)}`, { signal: AbortSignal.timeout(8000) });
-    if (r.ok) return (await r.json()).results;
-    for (let i = 0; i < WIDE_LIMIT; i++) asked.push(Date.now()); // refused: no wider searches for a minute
-    if (tries < 2) await new Promise(done => setTimeout(done, 2500));
+    if (Date.now() >= refusedUntil) {
+      const r = await fetch(url, { signal: AbortSignal.timeout(8000) }).catch(() => null);
+      if (r?.ok) return (await r.json()).results;
+      console.error('iTunes answered', r?.status);
+      refusedUntil = Date.now() + REST;
+    }
+    const results = await askTv(room, url);
+    if (results) return results;
+    if (!tries) { await new Promise(done => setTimeout(done, 2500)); refusedUntil = 0; }
   }
-  console.error('iTunes answered', r.status);
   fail('Too many searches at once. Wait a few seconds and try again.', 503);
 }
 // Apple's search hides many songs (French rap above all) that its artist listings do have.
-async function catalogue(id, country) {
+async function catalogue(id, country, room) {
   const key = `${id}/${country}`;
   if (!catalogues.has(key)) {
-    spare();
+    spare(room);
     if (catalogues.size > 300) catalogues.clear();
-    catalogues.set(key, (await askApple('lookup', { id, entity: 'song', limit: 200, country })).filter(t => t.trackName));
+    catalogues.set(key, (await askApple('lookup', { id, entity: 'song', limit: 200, country }, room)).filter(t => t.trackName));
   }
   return catalogues.get(key);
 }
-async function search(q) {
+async function search(q, room) {
   const key = q.trim().toLowerCase().slice(0, 80);
   if (!key) return [];
   if (searches.has(key)) return searches.get(key);
-  const seen = new Set(), out = [], artists = new Map(); // artists: name -> id, best guesses first
+  const seen = new Map(), out = [], artists = new Map(); // artists: name -> id, best guesses first
   const add = (tracks, all = true) => {
     for (const t of tracks) {
       const s = { title: t.trackName ?? '', artist: t.artistName ?? '', art: t.artworkUrl100?.replace('100x100', '600x600'), preview: t.previewUrl, year: t.releaseDate?.slice(0, 4) };
       const id = `${G.normalize(s.title)}|${G.normalize(s.artist)}`;
       if (t.artistId && !artists.has(G.normalize(s.artist))) artists.set(G.normalize(s.artist), t.artistId);
-      if (!s.preview || seen.has(id) || !(all || G.covers(key, s))) continue;
-      seen.add(id); out.push(s);
+      if (!s.preview || !(all || G.covers(key, s))) continue;
+      const twin = seen.get(id); // same song twice: keep the plainest title, so "Song" wins over "Song (Remix)"
+      if (twin) { if (s.title.length < twin.title.length) Object.assign(twin, s); continue; }
+      seen.set(id, s); out.push(s);
     }
   };
   const text = ` ${G.normalize(key)} `, inText = name => name && text.includes(` ${name} `);
@@ -143,20 +177,20 @@ async function search(q) {
   const mentioned = () => [...new Set(out.flatMap(s => s.artist.split(/,|&|\bx\b|\bfeat\b\.?/i).map(G.normalize)))].filter(inText);
   const right = s => G.covers(key, s) && (!mentioned().length || mentioned().some(name => ` ${G.normalize(s.artist)} `.includes(` ${name} `)));
   const found = () => out.some(right);
-  const songs = country => askApple('search', { term: key, media: 'music', entity: 'song', limit: 50, country });
+  const songs = country => askApple('search', { term: key, media: 'music', entity: 'song', limit: 50, country }, room);
   const lib = fromLibrary(key);
   add(lib.songs.map(s => ({ trackName: s.title, artistName: s.artist, artworkUrl100: s.art, previewUrl: s.preview, releaseDate: s.year })));
   let complete = true;
   try { add(await songs(COUNTRIES[0])); } catch (e) { if (!out.length) throw e; complete = false; }
   if (!lib.sure) try { // everything below only improves the list
-    for (const country of COUNTRIES.slice(1)) if (!found()) { spare(); add(await songs(country)); }
+    for (const country of COUNTRIES.slice(1)) if (!found()) { spare(room); add(await songs(country)); }
     const last = COUNTRIES.at(-1), top = out.slice(0, 10), name = text.trim();
     const justArtist = top.filter(s => G.normalize(s.artist).includes(name)).length > top.filter(s => G.normalize(s.title) === name).length && artists.get(name); // "Ninho", but not "Happy"
-    const dig = async ids => { for (const id of ids) { if (found()) return; add(await catalogue(id, last), false); } };
+    const dig = async ids => { for (const id of ids) { if (found()) return; add(await catalogue(id, last, room), false); } };
     if (justArtist) { // only a name was typed: their most popular songs first
       const early = out.splice(0);
       seen.clear();
-      add(await catalogue(justArtist, last));
+      add(await catalogue(justArtist, last, room));
       out.push(...early.filter(s => !seen.has(`${G.normalize(s.title)}|${G.normalize(s.artist)}`)));
     }
     let who = named()[0]?.[1];
@@ -165,13 +199,13 @@ async function search(q) {
     if (!found()) { // whose song? try both ends of the search as an artist name
       const words = key.split(/\s+/), ends = [...mentioned().map(m => [m]), words.slice(0, 2), words.slice(-2), words.slice(0, 1), words.slice(-1)].map(w => w.join(' '));
       for (const term of [...new Set(ends)].slice(0, 4)) {
-        spare();
-        const a = (await askApple('search', { term, media: 'music', entity: 'musicArtist', limit: 3, country: last })).find(a => G.allClose(a.artistName, key));
+        spare(room);
+        const a = (await askApple('search', { term, media: 'music', entity: 'musicArtist', limit: 3, country: last }, room)).find(a => G.allClose(a.artistName, key));
         if (a) { who ??= a.artistId; await dig([a.artistId]); }
         if (found()) break;
       }
     }
-    if (!found() && who) add(await catalogue(who, last)); // misspelled title: show the artist's songs, closest first
+    if (!found() && who) add(await catalogue(who, last, room)); // misspelled title: show the artist's songs, closest first
   } catch (e) { complete = false; console.error('Wider search failed:', e.message); }
   const score = new Map(out.map(s => [s, right(s) * 1000 + G.covers(key, s) * 100 + (G.normalize(s.title) === text.trim()) * 50 + G.closeness(key, `${s.title} ${s.artist}`)]));
   out.sort((a, b) => score.get(b) - score.get(a)); // best matches first
@@ -215,20 +249,21 @@ const server = http.createServer(async (req, res) => {
       const room = findRoom(ask('r')), tv = url.searchParams.has('key');
       if (tv && ask('key') !== room.key) fail('Not allowed', 403);
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
-      const c = { res, tv, token: ask('token'), sent: null, joinUrl: tv && joinUrl(req, room.code) };
+      const c = { res, tv, helps: tv && url.searchParams.has('helps'), token: ask('token'), sent: null, joinUrl: tv && joinUrl(req, room.code) };
       room.streams.add(c); req.on('close', () => room.streams.delete(c));
       return push(room);
     }
     if (url.pathname === '/search') {
-      if (!byToken(findRoom(ask('r')), ask('token'))) fail('Join the game first', 403);
-      return json(await search(ask('q') ?? ''));
+      const room = findRoom(ask('r'));
+      if (!byToken(room, ask('token'))) fail('Join the game first', 403);
+      return json(await search(ask('q') ?? '', room));
     }
     if (req.method === 'POST' && url.pathname === '/room') {
       const { code, key } = openRoom(await body(req, 300000));
       return json({ code, key });
     }
     if (req.method === 'POST' && url.pathname === '/api') {
-      const m = await body(req), room = findRoom(m.r), { S } = room;
+      const m = await body(req, 600000), room = findRoom(m.r), { S } = room;
       if (m.act === 'join') {
         const name = String(m.name ?? '').trim().toLowerCase();
         const old = S.players.find(p => p.name.toLowerCase() === name);
@@ -238,7 +273,7 @@ const server = http.createServer(async (req, res) => {
         G.join(S, randomUUID().slice(0, 8), token, m.name);
         changed(room); return json({ token });
       }
-      if (m.key) { if (m.key !== room.key) fail('Not allowed', 403); G.host(S, m); changed(room); return json({ ok: true }); }
+      if (m.key) { if (m.key !== room.key) fail('Not allowed', 403); if (m.act === 'apple') { errands.get(m.id)?.(Array.isArray(m.results) ? m.results : null); return json({ ok: true }); } G.host(S, m); changed(room); return json({ ok: true }); }
       const me = byToken(room, m.token) ?? fail('Join the game first', 403);
       if (m.act === 'pick') m.song = cleanSong(m.song);
       G.act(S, me.id, m);

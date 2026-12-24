@@ -15,7 +15,7 @@
 <script>
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
 const room = (new URLSearchParams(location.search).get('r') ?? '').toUpperCase();
-let token = localStorage.token || '', v, es, key = '', D = {}; // D: what this phone has typed in the current step
+let shopEnds, token = localStorage.token || '', v, es, key = '', D = {}; // D: what this phone has typed in the current step
 const N = id => v.names.find(p => p.id === id) ?? { name: '?', color: '#999' };
 const chip = id => `<span class="chip" style="--c:${N(id).color}">${v.curses?.[id] ? '<span class="hex">😈</span> ' : ''}${esc(N(id).name)}</span>`;
 let toastTimer;
@@ -35,7 +35,7 @@ function connect() {
   es = new EventSource('/events?' + new URLSearchParams({ r: room, token }));
   const mine = es;
   es.onerror = () => { if (mine === es && mine.readyState === EventSource.CLOSED) { if (!v) { v = { phase: 'home', lost: true }; render(); } setTimeout(() => mine === es && connect(), 2000); } };
-  es.onmessage = e => { v = JSON.parse(e.data); render(); };
+  es.onmessage = e => { v = JSON.parse(e.data); shopEnds = v.shopLeft && Date.now() + v.shopLeft; render(); };
 }
 
 const wait = (h, p = t('Look at the TV')) => `<h1>${h}</h1><p>${p}</p>`;
@@ -46,7 +46,7 @@ const have = () => [['spy', '🕵️ ' + t('Spy')], ['double', '🎲 ' + t('Doub
 function itemsCard() {
   if (v.mine) return have() ? `<p>${t("Your items ({0}) can't be used on your own song.", have())}</p>` : '';
   const spy = v.cleared.length ? `<p><b>🕵️ ${t('Spy used.')}</b> ${t('The crossed-out players did not pick this song.')}</p>`
-    : v.me.spy ? `<button type="button" data-do="item" data-item="spy">🕵️ ${t('Use Spy')}<small>${t('Clears half the suspects. You have {0}.', v.me.spy)}</small></button>` : '';
+    : v.me.spy && v.suspects.length > 1 ? `<button type="button" data-do="item" data-item="spy">🕵️ ${t('Use Spy')}<small>${t('Clears half the suspects. You have {0}.', v.me.spy)}</small></button>` : '';
   const double = v.doubled ? `<p><b>🎲 ${t('Double or Nothing is on.')}</b> ${t('Get that title right!')}</p>`
     : v.me.double ? `<button type="button" data-do="item" data-item="double">🎲 ${t('Use Double or Nothing')}<small>${t('Doubles this song. A wrong title costs you. You have {0}.', v.me.double)}</small></button>` : '';
   return spy || double ? `<div class="card stack"><b>🎒 ${t('Your items')}</b>${spy}${double}</div>` : '';
@@ -58,6 +58,7 @@ function reviewRows() {
   const easy = v.rows.filter(sure);
   return v.rows.filter(r => !sure(r)).map(row).join('') + (easy.length ? `<button data-do="showAll">✅ ${t('{0} look right. Check them', easy.length)}</button>` : '');
 }
+const misses = () => v.guesses.map(g => `<p>❌ ${esc(g.text)}</p>`).join('');
 const cursedList = () => { const ids = Object.keys(v.curses ?? {}).filter(id => id !== v.me.id); return ids.length ? `<p class="curse">${t('Cursed this round:')} ${ids.map(chip).join(' ')}</p>` : ''; };
 const SCREENS = {
   home: () => `<h1>${t('Whose Song Is It?')}</h1>${v.lost ? `<p class="card">${esc(t('Looking for game {0}… Check the code on the TV.', room))}</p>` : ''}<form class="stack" action="/"><label for="r">${t('Code on the TV')}</label><input id="r" name="r" data-d="r" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" required><button class="main">${t('Join a game')}</button></form><p>${t('Or start one:')} <a href="/tv">${t('use this screen as the TV')}</a></p>`,
@@ -71,11 +72,11 @@ const SCREENS = {
       <div class="stack">${D.busy ? `<p>${t('Searching…')}</p>` : (D.found ?? []).map((s, i) => `<button class="song" data-do="pick" data-i="${i}">${songRow(s)}</button>`).join('') || (D.found ? `<p>${t('Nothing found. Try the title and the artist.')}</p>` : '')}</div>`}`,
   listen: () => v.done ? wait(t('Answer locked'), t('Song {0} of {1}', v.idx + 1, v.total)) : `<h1>${t('Song {0} of {1}', v.idx + 1, v.total)}</h1>
     ${v.mine ? `<p class="card">${t('This one is yours! Act natural and type something.')}</p>` : ''}
-    <form class="stack" data-form="answer"><label for="title">🎵 ${t('Song title')}</label><input id="title" data-d="title" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false">
-    <label for="artist">🎤 ${t('Artist (bonus)')}</label><input id="artist" data-d="artist" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <form class="stack" data-form="answer"><label for="title">🎵 ${t('Song title')}</label><input id="title" data-d="title" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="next">
+    <label for="artist">🎤 ${t('Artist (bonus)')}</label><input id="artist" data-d="artist" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
     <p>🔍 ${t('Who picked it?')}</p><div class="two pickone">${v.suspects.map(id => v.cleared.includes(id) ? `<button type="button" disabled class="struck">${chip(id)}</button>` : `<button type="button" data-do="who" data-id="${id}" aria-pressed="${D.who === id}">${chip(id)}</button>`).join('')}</div>
     ${itemsCard()}
-    <button class="main">${t('Lock my answer')}</button></form>`,
+    <button type="button" class="main" data-do="lock">${t('Lock my answer')}</button></form>`,
   review: () => v.resolved || v.voted || !v.rows.length ? wait(v.voted && !v.resolved ? t('Vote sent') : t('The results are in')) : `<h1>${t('Did they get it?')}</h1><div class="card song">${songRow(v.song)}</div>
     ${reviewRows()}
     <button class="main" data-do="vote">${t('Send my votes')}</button>`,
@@ -84,7 +85,7 @@ const SCREENS = {
     <button class="main" data-do="themeVote">${t('Send my votes')}</button>`,
   results: () => `<h1>${v.gain?.total > 0 ? '+' : ''}${v.gain?.total ?? 0} ⭐</h1>${(v.gain?.parts ?? []).map(([w, n]) => `<div class="row"><span class="grow">${esc(t(w))}</span><b class="${n < 0 ? 'no' : ''}">${n > 0 ? '+' : ''}${n}</b></div>`).join('')}
     ${Object.entries(v.cursedBy ?? {}).map(([id, by]) => `<p class="curse">${id === v.me.id ? '😈 ' + t('{0} cursed you!', chip(by)) : t('{0} cursed {1}', chip(by), chip(id))}</p>`).join('')}`,
-  shop: () => v.left ? wait(t('Thanks, come again')) : `<h1>${t('The shop')}</h1>${Object.entries(v.shop).filter(([k]) => !v.last || ['gold', 'heist'].includes(k)).map(([k, i]) => {
+  shop: () => v.left ? wait(t('Thanks, come again')) : `<h1>${t('The shop')} <span id="clock"></span></h1>${v.last ? `<p class="card">${t('Last shop! Spend your points on Gold Records now.')}</p>` : ''}${Object.entries(v.shop).filter(([k]) => !v.last || ['gold', 'heist'].includes(k)).map(([k, i]) => {
     const open = D.item === k, off = v.me.points < i.cost || (k === 'gold' && v.goldBought) || (k === 'heist' && !v.robbable.length);
     return `<div class="card stack"><div class="row"><span class="grow">${k === 'gold' ? '<span class="gold"></span>' : i.icon + ' '}${t(i.name)}${v.me[k] && k !== 'gold' ? ` (${t('you have {0}', v.me[k])})` : ''}<small>${t(i.text, i.n)}</small>${k === 'gold' ? '' : `<small><i>${t(i.how)}</i></small>`}</span><button data-do="${i.target ? 'open' : 'buy'}" data-item="${k}" ${off ? 'disabled' : ''}>${k === 'gold' && v.goldBought ? t('Bought') : k === 'heist' ? (!v.me.heist ? t('Used') : v.heistsFull ? t('Full') : t('Free')) : `⭐ ${i.cost}`}</button></div>
     ${open && !off ? `<select data-d="target" aria-label="${t('Player')}"><option value="">${t('Who?')}</option>${v.names.filter(p => k === 'heist' ? v.robbable.includes(p.id) : p.id !== v.me.id).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
@@ -95,12 +96,16 @@ const SCREENS = {
     if (!inIt) return wait('🦹 ' + t('Heist!'), `${t('{0} is robbing {1}', chip(v.from), chip(v.to))}. ${t('No helping!')}`);
     return `<h1>${v.me.id === v.from ? '🦹 ' + t('Steal it!') : t('Defend your record!')}</h1><p>${esc(t('Type the title before {0} does. Guess as often as you like.', N(other).name))}</p>
     ${v.ready ? `<form class="stack" data-form="steal"><label for="guess">${t('Song title')}</label><input id="guess" data-d="guess" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send"><button class="main">${t('Guess')}</button></form>` : `<p class="card">${t('Get ready, the song is coming…')}</p>`}
-    ${v.guesses.filter(g => g.id === v.me.id).map(g => `<p class="struck">${esc(g.text)}</p>`).join('')}`; },
+    <div id="misses">${misses()}</div>`; },
   final: () => wait(v.place === 1 ? t('Champion!') : t('You finished #{0}', v.place), t('Thanks for playing.')),
 };
 
+function clock() { const c = document.getElementById('clock'); if (c && shopEnds) c.textContent = Math.max(0, Math.ceil((shopEnds - Date.now()) / 1000)) + ' s'; }
+setInterval(clock, 500);
 function render() {
-  const k = [v.phase, v.round, v.idx].join();
+  // In a duel, keep the keyboard open: only refresh the list of wrong guesses.
+  if (v.phase === 'heist' && !v.resolved && key === [v.phase, v.round, v.idx, lang].join() && document.getElementById('guess')) { document.getElementById('misses').innerHTML = misses(); return; }
+  const k = [v.phase, v.round, v.idx, ...(v.phase === 'heist' ? [lang] : [])].join();
   if (k !== key) {
     key = k; D = v.saved ? { ...v.saved } : {}; scrollTo(0, 0);
     if (v.phase === 'review') D.votes = Object.fromEntries(v.rows.map(r => [r.id, { ...r.guess }]));
@@ -113,8 +118,11 @@ function render() {
     el.value = D[el.dataset.d] ?? '';
     if (el.dataset.d === f) { el.focus(); try { el.setSelectionRange(sel, sel); } catch {} }
   }
+  clock();
 }
 
+// Enter moves on instead of sending, so nobody locks an answer before choosing who picked the song.
+app.addEventListener('keydown', e => { if (e.key !== 'Enter' || !e.target.closest('[data-form=answer]')) return; if (e.target.id === 'title') { e.preventDefault(); document.getElementById('artist').focus(); } if (e.target.id === 'artist') { e.preventDefault(); e.target.blur(); } });
 let draftTimer;
 const answer = done => send({ act: 'answer', idx: v.idx, title: D.title, artist: D.artist, who: D.who, done });
 // Drafts are saved as you type, so a slow typist keeps their answer if the TV moves on.
@@ -134,7 +142,6 @@ app.addEventListener('submit', async e => {
   e.preventDefault();
   if (f === 'join') { const r = await send({ act: 'join', name: D.name }); if (r) { token = localStorage.token = r.token; connect(); } }
   if (f === 'steal') { const guess = D.guess; D.guess = ''; document.getElementById('guess').value = ''; send({ act: 'steal', idx: v.idx, guess }); }
-  if (f === 'answer') { clearTimeout(draftTimer); answer(true); }
   if (f === 'search' && D.q?.trim()) {
     document.activeElement.blur();
     const mine = D; D.busy = true; render();
@@ -152,14 +159,17 @@ app.addEventListener('click', async e => {
     case 'showAll': D.showAll = true; return render();
     case 'change': D.change = true; return render();
     case 'pick': if (await send({ act: 'pick', song: D.found[d.i] })) { D.change = false; render(); } return;
+    case 'lock':
+      if (!D.who && !D.sure) { D.sure = true; return toast(t('Who picked it? Choose a name, or tap again to send without one.')); }
+      clearTimeout(draftTimer); return answer(true);
     case 'who': D.who = d.id; draft(); return render();
     case 'item': return send({ act: d.item, idx: v.idx });
     case 'yn': if (d.k === 'off') D.off[d.id] = !!d.v; else D.votes[d.id][d.k] = !!d.v; return render();
     case 'vote': return send({ act: 'vote', idx: v.idx, votes: D.votes });
     case 'themeVote': return send({ act: 'themeVote', off: D.off });
     case 'open': D.item = D.item === d.item ? null : d.item; D.target = ''; return render();
-    case 'buy': if (await send({ act: 'buy', item: d.item, target: D.target })) { D.item = null; toast(`${v.shop[d.item].icon ?? '💿'} ${t(v.shop[d.item].name)}: ${t(v.shop[d.item].how)}`); render(); } return;
-    case 'leave': return send({ act: 'leave' });
+    case 'buy': if (D.buying) return; D.buying = true; setTimeout(() => { D.buying = false; }, 700); if (await send({ act: 'buy', item: d.item, target: D.target })) { D.item = null; toast(`${v.shop[d.item].icon ?? '💿'} ${t(v.shop[d.item].name)}: ${t(v.shop[d.item].how)}`); render(); } return;
+    case 'leave': if (v.last && v.me.points >= v.shop.gold.cost && !D.sure) { D.sure = true; return toast(t('You can still buy a Gold Record! Tap again to leave without it.')); } return send({ act: 'leave' });
   }
 });
 // Phones drop the connection when the screen locks.

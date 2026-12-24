@@ -48,13 +48,16 @@ export function normalize(s) {
     .replace(/\b(feat|ft|featuring)\b.*$/, ' ').replace(/&/g, ' and ').replace(/['’.]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/^the /, '');
 }
 // Does this song contain every word of the search? Small words don't count ("Zoo de Kaaris").
-const keywords = q => normalize(q).split(' ').filter(w => (w.length > 1 || /\d/.test(w)) && !['de', 'du', 'des', 'la', 'le', 'les', 'the', 'by', 'par', 'of', 'et', 'and', 'feat', 'ft'].includes(w));
+export const keywords = q => normalize(q).split(' ').filter(w => (w.length > 1 || /\d/.test(w)) && !['de', 'du', 'des', 'la', 'le', 'les', 'the', 'by', 'par', 'of', 'et', 'and', 'feat', 'ft'].includes(w));
 export function covers(query, song) {
   const words = keywords(query), text = ` ${normalize(song.title)} ${normalize(song.artist)} `;
   return words.length > 0 && words.every(w => text.includes(/^\d+$/.test(w) ? ` ${w} ` : ` ${w}`));
 }
 // How many words of the search appear in the text, spelling mistakes allowed ("haliday" is close to "hallyday").
-const near = (a, b) => a === b || (Math.min(a.length, b.length) >= 4 && distance(a, b) <= Math.floor(Math.max(a.length, b.length) / 3));
+export const near = (a, b) => {
+  const slack = Math.floor(Math.max(a.length, b.length) / 3);
+  return a === b || (Math.min(a.length, b.length) >= 4 && Math.abs(a.length - b.length) <= slack && distance(a, b) <= slack);
+};
 export function closeness(query, text) {
   const there = normalize(text).split(' ');
   return keywords(query).filter(w => there.some(x => near(w, x))).length;
@@ -79,7 +82,7 @@ export function looksRight(guess, truth, strict = false) {
 export function join(S, id, token, name) {
   name = String(name ?? '').trim().slice(0, 14);
   if (!name) bad('Enter your name');
-  if (S.players.some(p => p.name.toLowerCase() === name.toLowerCase())) bad('That name is taken');
+  if (S.players.some(p => p.name.toLowerCase() === name.toLowerCase())) bad('That name is already playing. If it is you, close your other page and wait a few seconds');
   if (S.players.length >= MAX_PLAYERS) bad('The game is full');
   const color = COLORS.find(c => !S.players.some(p => p.color === c));
   S.players.push({ id, token, name, color, points: 0, gold: 0, spy: 0, double: 0, heist: 1, away: false });
@@ -272,6 +275,7 @@ export function act(S, id, m) {
       const a = ((S.answers[owner(S)] ??= {})[id] ??= { title: '', artist: '', who: null });
       if (a.done) bad('You already locked your answer');
       if (!me[m.act] || a[m.act]) bad('You have none to use');
+      if (m.act === 'spy' && allPickers(S).filter(o => o !== id).length < 2) bad('Only one suspect, keep your Spy');
       me[m.act]--;
       a[m.act] = true;
       if (m.act === 'spy') {
@@ -377,7 +381,7 @@ export function phoneView(S, id) {
   if (S.phase === 'pickers') { v.voted = !!S.themeVotes[id]; v.rows = themeTargets(S, id).map(x => ({ id: x, ...song(S.picks[x]), curse: S.curses[x] })); }
   if (S.phase === 'results') v.gain = S.gains[id];
   if (S.phase === 'shop') { v.left = S.done.includes(id); v.last = last(S); v.goldBought = S.bought.includes(id) && !last(S); v.heistsFull = S.heists.length >= MAX_HEISTS; v.shop = Object.fromEntries(Object.entries(SHOP).map(([k, i]) => [k, { ...i, cost: priceOf(S, k) }])); v.robbable = me.heist ? robbable(S, id) : []; }
-  if (S.phase === 'heist') Object.assign(v, heistView(S));
+  if (S.phase === 'heist') { Object.assign(v, heistView(S)); v.guesses = v.guesses.filter(g => g.id === id); }
   if (S.phase === 'final') v.place = ranked(S).findIndex(p => p.id === id) + 1;
   return v;
 }
