@@ -5,6 +5,7 @@ import { randomUUID, randomInt } from 'node:crypto';
 import QRCode from 'qrcode';
 import * as G from './game.js';
 import { HITS } from './hits.js';
+import { RULES } from './rules.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const SHOP_SECONDS = 60, MAX_ROOMS = 200, ROOM_HOURS = 12;
@@ -43,8 +44,8 @@ function push(room) {
   for (const c of room.streams) {
     const body = JSON.stringify(c.tv ? { ...G.tvView(S), code: room.code, joinUrl: c.joinUrl, shopLeft: S.shopEnds && S.shopEnds - Date.now() } : G.phoneView(S, byToken(room, c.token)?.id));
     if (body !== c.sent) { c.sent = body; c.res.write(`data: ${body}\n\n`); }
-    if (c.tv) c.res.write(`event: backup\ndata: ${JSON.stringify(S)}\n\n`);
   }
+  room.backup ??= setTimeout(() => { room.backup = null; for (const c of room.streams) if (c.tv) c.res.write(`event: backup\ndata: ${JSON.stringify(room.S)}\n\n`); }, 1000);
 }
 function changed(room) {
   const { S } = room;
@@ -86,7 +87,12 @@ async function search(q) {
   if (!key) return [];
   if (searches.has(key)) return searches.get(key);
   const url = 'https://itunes.apple.com/search?' + new URLSearchParams({ term: key, media: 'music', entity: 'song', limit: '25', country: COUNTRY });
-  const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+  let r;
+  for (let tries = 0; tries < 3; tries++) { // a big group searching at once can hit Apple's limit: wait and retry
+    r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (r.ok) break;
+    await new Promise(done => setTimeout(done, 2500));
+  }
   if (!r.ok) { console.error('iTunes search answered', r.status); fail('Too many searches at once. Wait a few seconds and try again.', 503); }
   const seen = new Set(), out = [];
   for (const t of (await r.json()).results) {
@@ -124,6 +130,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
       return res.end(fs.readFileSync(new URL(`./public/${f}`, import.meta.url)));
     }
+    if (url.pathname === '/rules') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(RULES); }
     if (url.pathname === '/ping') return json({ ok: true });
     if (url.pathname === '/qr.svg') {
       res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'no-store' });

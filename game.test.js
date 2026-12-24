@@ -20,7 +20,7 @@ test('answer matching forgives accents, typos and remaster tags', () => {
   assert(!G.looksRight('yellow', 'Hello'));
 });
 
-test('scoring: votes decide, sneaky bonus, off-theme penalty, floor at zero', () => {
+test('scoring: votes decide, Incognito, off-theme penalty, floor at zero', () => {
   const S = table(4);
   Object.assign(S, { round: 2, theme: { text: 'Disco' }, order: ['p0'], picks: { p0: song(0) } });
   S.answers.p0 = {
@@ -32,11 +32,19 @@ test('scoring: votes decide, sneaky bonus, off-theme penalty, floor at zero', ()
   S.votes.p0 = { p0: { p1: yes, p2: yes, p3: no }, p1: { p1: yes, p2: no, p3: no }, p2: { p1: no, p2: yes, p3: yes }, p3: { p1: yes, p2: yes, p3: yes } };
   const T = structuredClone(S);
   G.scoreRound(S);
-  assert.deepEqual(S.players.map(p => p.points), [100, 250, 200, 0]); // p3: 2-2 tie is not a majority
+  assert.deepEqual(S.players.map(p => p.points), [0, 250, 200, 0]); // p3: 2-2 tie is not a majority
   T.themeVotes = { p1: { p0: true }, p2: { p0: true }, p3: { p0: false } };
   T.players[0].points = 500;
   G.scoreRound(T);
-  assert.equal(T.players[0].points, 400); // penalty, and no sneaky bonus
+  assert.equal(T.players[0].points, 400); // penalty
+  const I = structuredClone(T);
+  I.players[0].points = 0; I.themeVotes = {}; I.answers.p0.p1.who = 'p2'; // now everyone who guesses is wrong
+  G.scoreRound(I);
+  assert.equal(I.players[0].points, 120); // 30 x 4 players
+  I.players[0].points = 0;
+  for (const a of Object.values(I.answers.p0)) a.who = null; // nobody even tried: no bonus
+  G.scoreRound(I);
+  assert.equal(I.players[0].points, 0);
 });
 
 test('secrets stay secret until the reveal', () => {
@@ -60,7 +68,7 @@ test('secrets stay secret until the reveal', () => {
 test('shop limits', () => {
   const S = table(2);
   Object.assign(S, { phase: 'shop', round: 2 });
-  S.players[0].points = 1000;
+  S.players[0].points = 1000; // 2 players still pay the 3-player price, 450
   const buy = m => G.act(S, 'p0', { act: 'buy', ...m });
   buy({ item: 'gold' });
   assert.throws(() => buy({ item: 'gold' }), /One Gold/);
@@ -97,12 +105,47 @@ test('heist: once per game, first right title takes the record', () => {
   assert.equal(S.players[0].heist, 0);
 });
 
+test('a cursed player always gets a rule that is possible with the theme', () => {
+  for (const text of [...G.THEMES, 'Christmas songs', 'Free pick: any song you love']) {
+    const ok = G.CURSES.filter(([, clash]) => !clash.test(text));
+    assert(ok.length >= 4, `only ${ok.length} curses fit "${text}"`);
+  }
+  const S = table(3);
+  Object.assign(S, { phase: 'theme', round: 2, chooser: 'p0', cards: ['The 2000s'], curses: { p1: true, p2: true } });
+  G.act(S, 'p0', { act: 'theme', text: 'The 2000s' });
+  assert(!/1990|older|last 10/.test(Object.values(S.curses).join()));
+  assert.notEqual(S.curses.p1, S.curses.p2);
+});
+
+test('big groups take turns picking, and curses wait for that turn', () => {
+  const S = table(16), counts = {};
+  assert.throws(() => G.join(S, 'x', 'x', 'X'), /full/);
+  assert.equal(G.priceOf(S, 'gold'), 1200);
+  let cursed;
+  for (let round = 1; round <= 4; round++) {
+    G.advance(S); // lobby or shop: starts the round
+    if (S.phase === 'theme') G.advance(S);
+    assert.equal(S.phase, 'pick');
+    assert.equal(S.pickers.length, 8);
+    if (round === 2) assert(!S.pickers.includes(cursed) && !S.curses[cursed] && S.nextCurses[cursed]);
+    if (round === 3) assert.equal(!!S.curses[cursed], S.pickers.includes(cursed));
+    const out = S.players.find(p => !S.pickers.includes(p.id)).id;
+    assert.throws(() => G.act(S, out, { act: 'pick', song: song(99) }), /another round/);
+    for (const id of [...S.pickers]) { counts[id] = (counts[id] ?? 0) + 1; G.act(S, id, { act: 'pick', song: song(id + round) }); }
+    assert.equal(S.phase, 'listen');
+    assert.equal(S.order.length, 8);
+    S.phase = 'shop';
+    if (round === 1) { cursed = S.order[0]; S.nextCurses = { [cursed]: true }; } // just picked, so not a picker in round 2
+  }
+  assert.deepEqual(Object.values(counts), Array(16).fill(2));
+});
+
 test('a whole random game reaches the final', () => {
-  for (let g = 0; g < 200; g++) {
-    const S = table(2 + g % 5);
+  for (let g = 0; g < 45; g++) {
+    const S = table(2 + g % 15);
     const seen = new Set();
     for (let step = 0; S.phase !== 'final'; step++) {
-      assert(step < 5000, `stuck in ${S.phase}`);
+      assert(step < 9000, `stuck in ${S.phase}`);
       seen.add(S.phase);
       G.tvView(S); S.players.forEach(p => G.phoneView(S, p.id));
       if (S.phase === 'heist') S.heists[S.idx].song ??= song('hit');
@@ -117,13 +160,13 @@ test('a whole random game reaches the final', () => {
         pickers: { act: 'themeVote', off: Object.fromEntries(others.map(o => [o, Math.random() < 0.4])) },
         shop: { act: 'leave' },
         heist: { act: 'steal', idx: S.idx, guess: rnd(['nope', 'song hit']) },
-        dare: { act: 'dareResult', i: S.dares.findIndex(d => !d.result && d.from === id), did: Math.random() < 0.5 },
       }[S.phase];
-      if (S.phase === 'shop') for (const item of Object.keys(G.SHOP)) { try { G.act(S, id, { act: 'buy', item, target: rnd(others), dare: G.DARES[0] }); } catch (e) { if (!e.user) throw e; } }
+      if (S.phase === 'shop') for (const item of Object.keys(G.SHOP)) { try { G.act(S, id, { act: 'buy', item, target: rnd(others)}); } catch (e) { if (!e.user) throw e; } }
       if (S.phase === 'listen') for (const a of ['spy', 'double']) { try { G.act(S, id, { act: a, idx: S.idx }); } catch (e) { if (!e.user) throw e; } }
       G.act(S, id, m);
       assert(S.players.every(p => p.points >= 0 && p.gold >= 0));
     }
+    assert.equal(S.resolved, false);
     assert(seen.has('results') && seen.has('shop'));
   }
 });

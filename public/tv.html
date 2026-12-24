@@ -8,6 +8,7 @@
 </head>
 <body>
 <div class="tv" id="app"></div>
+<dialog id="rules" aria-labelledby="rules-title"><div class="rules-head"><h2 id="rules-title">Rulebook</h2><form method="dialog"><button class="main">Close</button></form></div><div id="rules-body"></div></dialog>
 <audio id="audio" preload="auto"></audio>
 <script>
 const app = document.getElementById('app'), audio = document.getElementById('audio');
@@ -24,23 +25,23 @@ const SCREENS = {
     <div class="col" style="flex:1"><h1>Whose Song Is It?</h1>
       <p>Scan the code with your phone, or go to <b>${esc(v.joinUrl.split('/')[2])}</b> and enter <b class="code">${v.code}</b></p>
       <div class="people">${v.players.map(p => `<button data-act="away" data-id="${p.id}" title="Remove ${esc(p.name)}">${chip(p.id)}</button>`).join('') || 'Waiting for the first player…'}</div>
-      <p>Rounds: <button data-act="rounds" data-n="${v.rounds - 1}" aria-label="Fewer rounds">−</button> <b>${v.rounds}</b> <button data-act="rounds" data-n="${v.rounds + 1}" aria-label="More rounds">+</button></p></div>`,
+      <p>Rounds: <button data-act="rounds" data-n="${v.rounds - 1}" aria-label="Fewer rounds">−</button> <b>${v.rounds}</b> <button data-act="rounds" data-n="${v.rounds + 1}" aria-label="More rounds">+</button> ${v.players.length > 1 ? `about ${Math.round(v.rounds * (Math.min(8, v.players.length) * .85 + 2.5) / 5) * 5} minutes` : ''}</p></div>`,
   theme: () => `<div class="col"><h1>${esc(P(v.chooser).name)} is choosing the theme</h1><p>Last place gets the power. Three secret cards, one choice.</p></div>`,
   pick: () => `<div class="col"><p>${v.theme.double ? 'Final round, everything counts double' : 'Pick a song on your phone'}</p><h1>${esc(v.theme.text)}</h1>
-      ${Object.entries(v.curses).map(([id, c]) => `<p>${chip(id)} is cursed: their song ${esc(c)}</p>`).join('')}</div>`,
+      ${v.pickers ? `<p>Picking this round:</p><div class="people">${v.pickers.map(chip).join('')}</div><p>Everyone else: get ready to guess.</p>` : ''}
+      ${Object.entries(v.curses).map(([id, c]) => `<p>😈 ${chip(id)} is cursed: their song ${esc(c)}</p>`).join('')}</div>`,
   listen: () => `<div class="disc ${audio.paused ? '' : 'on'}"><span>${v.idx + 1}/${v.total}</span></div>
-    <div class="col"><h1>What is it? Whose is it?</h1><p>${esc(v.theme.text)}</p><p><button data-act="replay">Play the clip</button></p></div>`,
+    <div class="col"><h1>What is it? Whose is it?</h1><p>🎵 Title &nbsp; 🎤 Artist &nbsp; 🔍 Who picked it</p><p>${esc(v.theme.text)}</p><p><button data-act="replay">Play the clip</button></p></div>`,
   review: () => `<img class="art" src="${esc(v.song.art)}" alt=""><div class="col" style="flex:1"><h2>${esc(v.song.title)}</h2><p>${esc(v.song.artist)}</p>
-      ${v.rows.length ? `<table>${v.rows.map(r => `<tr><td>${chip(r.id)}</td><td>${esc(r.title) || '–'}${r.ok && r.title ? `<br> ${mark(r.ok.title)}` : ''}</td><td>${esc(r.artist) || '–'}${r.ok && r.artist ? `<br> ${mark(r.ok.artist)}` : ''}</td></tr>`).join('')}</table>` : '<p>Nobody even tried to name it!</p>'}
+      ${v.rows.length ? `<table class="${v.rows.length > 8 ? 'split' : ''}">${v.rows.map(r => `<tr><td>${chip(r.id)}</td><td>🎵 ${esc(r.title) || '–'}${r.ok && r.title ? `<br> ${mark(r.ok.title)}` : ''}</td><td>🎤 ${esc(r.artist) || '–'}${r.ok && r.artist ? `<br> ${mark(r.ok.artist)}` : ''}</td></tr>`).join('')}</table>` : '<p>Nobody even tried to name it!</p>'}
       <p>${v.resolved ? '' : 'Vote on your phones: did they get it right?'}</p></div>`,
   pickers: () => `<div class="col" style="width:100%"><h2>Who picked what</h2><div class="grid">${v.reveal.map(r => `<div class="card"><img src="${esc(r.art)}" alt=""><div>
-      <div style="font-size:1.35em">${chip(r.id)}</div><div>${esc(r.title)}</div><small>${esc(r.artist)}</small>${r.curse ? `<small>Curse: ${esc(r.curse)}</small>` : ''}
-      <small>${r.caught.length ? 'Caught by ' + r.caught.map(id => esc(P(id).name)).join(', ') : 'Fooled everyone'}</small>${r.off ? '<b class="no">Off theme!</b>' : ''}</div></div>`).join('')}</div>
+      <div style="font-size:1.35em">${chip(r.id)}</div><div>${esc(r.title)}</div><small>${esc(r.artist)}</small>${r.curse ? `<small>😈 ${esc(r.curse)}</small>` : ''}
+      <small>${r.caught.length ? '🔍 Caught by ' + r.caught.map(id => esc(P(id).name)).join(', ') : r.incognito ? '👻 Incognito! Nobody knew' : 'Nobody guessed'}</small>${r.off ? '<b class="no">🚫 Off theme!</b>' : ''}</div></div>`).join('')}</div>
       <p>${v.resolved ? '' : 'Vote on your phones: was anyone off theme?'}</p></div>`,
   results: () => `<div class="col" style="width:100%"><h2>After round ${v.round}</h2>${board(true)}</div>`,
-  shop: () => `<div class="col"><h1>The shop is open</h1><p>Most Gold Records wins. What are you buying?</p><h2 id="clock"></h2></div><div class="col">${board(false)}</div>`,
-  dare: () => `<div class="col"><h1>Dare time!</h1>${v.dares.map(d => `<p style="font-size:1.3em">${chip(d.to)}: ${esc(d.text)} <small>From ${esc(P(d.from).name)}${d.result ? ' · ' + d.result : ' · refusing costs 50'}</small></p>`).join('')}</div>`,
-  heist: () => `<div class="disc ${audio.paused ? '' : 'on'}"></div><div class="col"><h1>${v.resolved ? (v.winner ? `${esc(P(v.winner).name)} ${v.winner === v.from ? 'steals the record!' : 'keeps the record!'}` : 'Nobody knew it!') : 'Heist!'}</h1>
+  shop: () => `<div class="col"><h1>The shop is open</h1><p>Most Gold Records wins. What are you buying?</p><p>🕵️ Spy &nbsp; 🎲 Double or Nothing &nbsp; 😈 Curse &nbsp; 🦹 Heist</p><h2 id="clock"></h2></div><div class="col">${board(false)}</div>`,
+  heist: () => `<div class="disc ${audio.paused ? '' : 'on'}"></div><div class="col"><h1>${v.resolved ? (v.winner ? `${esc(P(v.winner).name)} ${v.winner === v.from ? 'steals the record!' : 'keeps the record!'}` : 'Nobody knew it!') : '🦹 Heist!'}</h1>
       <p style="font-size:1.3em">${chip(v.from)} is robbing ${chip(v.to)}</p>
       <p>${v.song ? `It was ${esc(v.song.title)}, ${esc(v.song.artist)}` : v.resolved ? 'The record stays where it is.' : v.ready ? 'First to type the title gets the Gold Record.' : 'Finding a song…'}</p>
       ${v.guesses.map(g => `<p>${chip(g.id)} “${esc(g.text)}”</p>`).join('')}${v.ready ? '<p><button data-act="replay">Play the clip</button></p>' : ''}</div>`,
@@ -50,9 +51,9 @@ const SCREENS = {
 function board(gains) {
   const ids = v.ranking ?? [...v.players].sort((a, b) => b.gold - a.gold || b.points - a.points).map(p => p.id);
   return `<table>${ids.map((id, i) => { const p = P(id), g = v.gains?.[id];
-    return `<tr><td class="num">${i + 1}</td><td>${chip(id)}</td><td class="num"><span class="gold">${p.gold}</span></td><td class="num">${p.points} pts</td>${gains ? `<td class="num"><b class="${g?.total < 0 ? 'no' : 'ok'}">${signed(g?.total ?? 0)}</b></td><td><small>${(g?.parts ?? []).map(([w, n]) => `${esc(w)} ${signed(n)}`).join(' · ')}</small></td>` : ''}</tr>`; }).join('')}</table>`;
+    return `<tr><td class="num">${i + 1}</td><td>${chip(id)}</td><td class="num"><span class="gold">${p.gold}</span></td><td class="num">⭐ ${p.points}</td>${gains ? `<td class="num"><b class="${g?.total < 0 ? 'no' : 'ok'}">${signed(g?.total ?? 0)}</b></td><td><small>${(g?.parts ?? []).map(([w, n]) => `${esc(w)} ${signed(n)}`).join(' · ')}</small></td>` : ''}</tr>`; }).join('')}</table>`;
 }
-const NEXT = { next: 'Next', vote: 'Close the vote', lobby: 'Start the game', theme: 'Choose for them', pick: 'Start listening', listen: 'Next', results: 'Open the shop', shop: 'Close the shop', dare: 'Carry on', heist: 'Nobody knows it', final: 'New game, same players' };
+const NEXT = { next: 'Next', vote: 'Close the vote', lobby: 'Start the game', theme: 'Choose for them', pick: 'Start listening', listen: 'Next', results: 'Open the shop', shop: 'Close the shop', heist: 'Nobody knows it', final: 'New game, same players' };
 
 function clock() { const c = document.getElementById('clock'); if (c && shopEnds) c.textContent = Math.max(0, Math.ceil((shopEnds - Date.now()) / 1000)) + ' seconds'; }
 setInterval(clock, 500);
@@ -63,16 +64,23 @@ function render() {
   app.className = 'tv' + (v.players.length > 6 ? ' crowd' : '');
   app.innerHTML = `${v.round ? `<div class="head"><span>Round ${v.round} of ${v.rounds}</span><span>${esc(v.theme?.text)}</span></div>` : ''}
     <main>${SCREENS[v.phase]()}</main>
-    <footer><span>${wait.length ? 'Waiting for ' + wait.map(id => `<button data-act="away" data-id="${id}" title="Stop waiting for ${esc(P(id).name)}">${chip(id)}</button>`).join(' ') : ['listen', 'review', 'heist'].includes(v.phase) ? 'Previews provided courtesy of iTunes' : ''}</span>
-    <span class="row">${v.round && v.phase !== 'final' ? '<button data-act="restart">Start over</button>' : ''}<button class="main" data-act="next">${(v.resolved ? '' : NEXT[v.phase]) || NEXT[v.resolved ? 'next' : 'vote']}</button></span></footer>`;
+    <footer><span>${wait.length > 6 ? `Waiting for ${wait.length} players` : wait.length ? 'Waiting for ' + wait.map(id => `<button data-act="away" data-id="${id}" title="Stop waiting for ${esc(P(id).name)}">${chip(id)}</button>`).join(' ') : ['listen', 'review', 'heist'].includes(v.phase) ? 'Previews provided courtesy of iTunes' : ''}</span>
+    <span class="row"><button data-act="rules">Rulebook</button>${v.round && v.phase !== 'final' ? '<button data-act="restart">Start over</button>' : ''}<button class="main" data-act="next">${(v.resolved ? '' : NEXT[v.phase]) || NEXT[v.resolved ? 'next' : 'vote']}</button></span></footer>`;
   clock();
   const key = v.preview ? `${v.phase}/${v.round}/${v.idx}` : '';
   if (key !== playing) { playing = key; if (key) { audio.src = v.preview; play(); } else audio.pause(); }
 }
 for (const e of ['play', 'pause', 'ended']) audio.addEventListener(e, () => document.querySelector('.disc')?.classList.toggle('on', !audio.paused));
 
+async function openRules() {
+  const d = document.getElementById('rules'), b = document.getElementById('rules-body');
+  if (!b.innerHTML) { b.textContent = 'Loading…'; try { const r = await fetch('/rules'); if (!r.ok) throw 0; b.innerHTML = await r.text(); } catch { b.innerHTML = ''; return; } }
+  if (!d.open) { d.showModal(); d.scrollTop = 0; }
+}
+document.getElementById('rules').addEventListener('click', e => { if (e.target.id === 'rules') e.target.close(); });
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
+  if (b.dataset.act === 'rules') return openRules();
   if (b.dataset.act === 'replay') return play();
   if (b.dataset.act === 'restart' && !confirm('Start over? All points and Gold Records go back to zero.')) return;
   if (b.dataset.act === 'away' && v.phase !== 'lobby' && !confirm(`Stop waiting for ${P(b.dataset.id).name}? They are back in as soon as they tap something.`)) return;
