@@ -23,6 +23,14 @@ test('answer matching forgives accents, typos and remaster tags', () => {
   assert(!G.looksRight('yellow', 'Hello'));
 });
 
+test('search knows when a store lacks the song', () => {
+  assert(G.covers('zoo de kaaris', { title: 'Zoo', artist: 'Kaaris' }));
+  assert(!G.covers('zoo de kaaris', { title: 'Comme le père à Malcolm', artist: 'Kaaris' }));
+  assert(G.covers('celine dion noel', { title: 'Noël blanc', artist: 'Céline Dion' }));
+  assert(!G.covers('fly me to the moon sinatra', { title: 'Fly Me to the Moon', artist: 'The Macarons Project' }));
+  assert(!G.covers('', { title: 'Zoo', artist: 'Kaaris' }));
+});
+
 test('scoring: votes decide, Incognito, off-theme penalty, floor at zero', () => {
   const S = table(4);
   Object.assign(S, { round: 2, theme: { text: 'Disco' }, order: ['p0'], picks: { p0: song(0) } });

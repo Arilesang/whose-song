@@ -52,7 +52,7 @@ The only dependency is `qrcode`. No build step, no framework: keep it that way.
 
 **Big groups:** above `MAX_SONGS` (8) players, `S.pickers` rotates who picks. `null` means everyone picks.
 
-**Songs:** Apple's iTunes Search API, 30-second previews. Limit is about 20 searches a minute per IP, so the server caches and retries. iPhones cannot call it directly (Apple redirects to `musics://`), so search goes through the server first.
+**Songs:** Apple's iTunes Search API, 30-second previews. Each country's store misses songs, so `COUNTRIES` in `server.js` is tried in order (Canada, then France) until one has every word of the search. Limit is about 20 searches a minute per IP, so the server caches and retries. iPhones cannot call it directly (Apple redirects to `musics://`), so search goes through the server first.
 
 ## Adding or changing things
 

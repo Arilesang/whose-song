@@ -11,6 +11,8 @@ const PORT = Number(process.env.PORT) || 3000;
 const SHOP_SECONDS = 60, MAX_ROOMS = 200, ROOM_HOURS = 12;
 const COUNTRY = process.env.COUNTRY || new Intl.Locale(Intl.DateTimeFormat().resolvedOptions().locale).region || 'US';
 
+const COUNTRIES = [...new Set([COUNTRY, 'FR'])]; // each country's store misses songs: the next one is asked only if the first lacks the song
+
 // Running at home: phones need this computer's Wi-Fi address instead of "localhost" (no packet is sent).
 const lan = await new Promise(done => {
   const s = dgram.createSocket('udp4');
@@ -82,25 +84,34 @@ async function heistSong(room) {
 }
 
 const searches = new Map();
+async function askApple(term, country) {
+  const url = 'https://itunes.apple.com/search?' + new URLSearchParams({ term, media: 'music', entity: 'song', limit: '25', country });
+  let r;
+  for (let tries = 0; tries < 3; tries++) { // a big group searching at once can hit Apple's limit: wait and retry
+    r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (r.ok) return (await r.json()).results;
+    await new Promise(done => setTimeout(done, 2500));
+  }
+  console.error('iTunes search answered', r.status);
+  fail('Too many searches at once. Wait a few seconds and try again.', 503);
+}
 async function search(q) {
   const key = q.trim().toLowerCase().slice(0, 80);
   if (!key) return [];
   if (searches.has(key)) return searches.get(key);
-  const url = 'https://itunes.apple.com/search?' + new URLSearchParams({ term: key, media: 'music', entity: 'song', limit: '25', country: COUNTRY });
-  let r;
-  for (let tries = 0; tries < 3; tries++) { // a big group searching at once can hit Apple's limit: wait and retry
-    r = await fetch(url, { signal: AbortSignal.timeout(8000) });
-    if (r.ok) break;
-    await new Promise(done => setTimeout(done, 2500));
-  }
-  if (!r.ok) { console.error('iTunes search answered', r.status); fail('Too many searches at once. Wait a few seconds and try again.', 503); }
   const seen = new Set(), out = [];
-  for (const t of (await r.json()).results) {
-    const id = `${G.normalize(t.trackName ?? '')}|${G.normalize(t.artistName ?? '')}`;
-    if (!t.previewUrl || seen.has(id)) continue;
-    seen.add(id);
-    out.push({ title: t.trackName, artist: t.artistName, art: t.artworkUrl100?.replace('100x100', '600x600'), preview: t.previewUrl, year: t.releaseDate?.slice(0, 4) });
+  for (const country of COUNTRIES) {
+    let found;
+    try { found = await askApple(key, country); } catch (e) { if (out.length) break; throw e; }
+    for (const t of found) {
+      const id = `${G.normalize(t.trackName ?? '')}|${G.normalize(t.artistName ?? '')}`;
+      if (!t.previewUrl || seen.has(id)) continue;
+      seen.add(id);
+      out.push({ title: t.trackName, artist: t.artistName, art: t.artworkUrl100?.replace('100x100', '600x600'), preview: t.previewUrl, year: t.releaseDate?.slice(0, 4) });
+    }
+    if (out.some(s => G.covers(key, s))) break;
   }
+  out.sort((a, b) => G.covers(key, b) - G.covers(key, a)); // songs that match every word first
   if (searches.size > 2000) searches.clear();
   searches.set(key, out.slice(0, 12));
   return searches.get(key);

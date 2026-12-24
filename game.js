@@ -47,6 +47,12 @@ export function normalize(s) {
   return String(s).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[([].*?[)\]]/g, ' ').replace(/ - .*$/, ' ')
     .replace(/\b(feat|ft|featuring)\b.*$/, ' ').replace(/&/g, ' and ').replace(/['’.]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/^the /, '');
 }
+// Does this song contain every word of the search? Small words don't count ("Zoo de Kaaris").
+export function covers(query, song) {
+  const words = normalize(query).split(' ').filter(w => w.length > 1 && !['de', 'du', 'des', 'la', 'le', 'les', 'the', 'by', 'par', 'of', 'et', 'and'].includes(w));
+  const text = ` ${normalize(song.title)} ${normalize(song.artist)} `;
+  return words.length > 0 && words.every(w => text.includes(` ${w}`));
+}
 function distance(a, b) {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {
