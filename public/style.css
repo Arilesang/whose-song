@@ -45,6 +45,21 @@ dialog h2 { font-size: 28px; } dialog h3 { font-size: 19px; margin: 18px 0 6px; 
 dialog ol, dialog ul { padding-left: 1.3em; display: grid; gap: 6px; }
 dialog table { width: 100%; border-collapse: collapse; } dialog td { padding: 8px 0; border-top: 2px solid rgb(35 19 11 / .15); vertical-align: top; }
 dialog .num { text-align: right; font-weight: 900; padding-left: 12px; font-variant-numeric: tabular-nums; }
+.board p { text-align: center; } .board h4 { font: 400 24px/1 Shrikhand, serif; margin: 16px 0 8px; }
+.controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; font-weight: 700; }
+.controls button { padding: 6px 16px; min-height: 44px; } #board-n { font: 400 30px/1 Shrikhand, serif; min-width: 1.5em; text-align: center; }
+#board-x2[aria-pressed=true] { background: var(--ink); color: #ffd447; }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: dense; gap: 10px; }
+.tile { display: grid; justify-items: center; align-content: start; gap: 4px; padding: 14px 10px; border-radius: 18px; text-align: center; transition: transform .15s; }
+.tile.win { background: #c9f2d5; } .tile.lose { background: #ffd3cb; }
+.tile:hover { transform: rotate(-1.5deg) scale(1.02); } .tile:nth-child(even):hover { transform: rotate(1.5deg) scale(1.02); }
+.tile .icon { font-size: 38px; line-height: 1.1; } .tile .name { font-weight: 700; } .tile .value { font: 400 32px/1 Shrikhand, serif; }
+.tile.win .value { color: #075c3f; } .tile.lose .value { color: #a31d10; }
+.tile .why { display: none; font-size: 16px; font-weight: 500; line-height: 1.35; } .tile .why i { display: block; margin-top: 4px; font-weight: 700; }
+.tile[aria-expanded=true] { grid-column: 1 / -1; } .tile[aria-expanded=true] .why { display: block; } .tile[aria-expanded=true] .icon { font-size: 54px; }
+.value.pop { animation: pop .35s; } @keyframes pop { 40% { transform: scale(1.35) rotate(-4deg); } }
+@media (min-width: 700px) { .tiles { grid-template-columns: repeat(4, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .value.pop { animation: none; } .tile { transition: none; } .tile:hover, .tile:nth-child(even):hover { transform: none; } }
 dialog summary { cursor: pointer; font-weight: 700; padding: 12px 0; border-top: 2px solid rgb(35 19 11 / .15); }
 dialog details:first-of-type { margin-top: 16px; }
 
