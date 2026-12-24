@@ -5,7 +5,7 @@ import { randomUUID, randomInt } from 'node:crypto';
 import QRCode from 'qrcode';
 import * as G from './game.js';
 import { HITS } from './hits.js';
-import { RULES } from './rules.js';
+import { rules } from './rules.js';
 
 const PORT = Number(process.env.PORT) || 3000;
 const SHOP_SECONDS = 60, MAX_ROOMS = 200, ROOM_HOURS = 12;
@@ -119,7 +119,7 @@ async function body(req, max = 20000) {
   try { return JSON.parse(s) ?? {}; } catch { fail('Bad request'); }
 }
 const findRoom = code => rooms.get(String(code ?? '').toUpperCase()) ?? fail('That game was not found. Check the code on the TV.', 404);
-const FILES = { '/': ['phone.html', 'text/html'], '/tv': ['tv.html', 'text/html'], '/style.css': ['style.css', 'text/css'] };
+const FILES = { '/': ['phone.html', 'text/html'], '/tv': ['tv.html', 'text/html'], '/style.css': ['style.css', 'text/css'], '/fr.js': ['fr.js', 'text/javascript'], '/common.js': ['common.js', 'text/javascript'] };
 
 const server = http.createServer(async (req, res) => {
   const json = (o, code = 200) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
@@ -130,7 +130,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' });
       return res.end(fs.readFileSync(new URL(`./public/${f}`, import.meta.url)));
     }
-    if (url.pathname === '/rules') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(RULES); }
+    if (url.pathname === '/rules') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(rules(ask('lang'))); }
     if (url.pathname === '/ping') return json({ ok: true });
     if (url.pathname === '/qr.svg') {
       res.writeHead(200, { 'content-type': 'image/svg+xml', 'cache-control': 'no-store' });

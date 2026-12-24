@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import * as G from './game.js';
+import './public/fr.js';
 
 const song = n => ({ title: `Song ${n}`, artist: `Artist ${n}`, preview: 'x', art: '' });
 function table(n = 4) {
@@ -106,12 +108,12 @@ test('heist: once per game, first right title takes the record', () => {
 });
 
 test('a cursed player always gets a rule that is possible with the theme', () => {
-  for (const text of [...G.THEMES, 'Christmas songs', 'Free pick: any song you love']) {
+  for (const text of [...G.THEMES, 'Free pick: any song you love']) {
     const ok = G.CURSES.filter(([, clash]) => !clash.test(text));
     assert(ok.length >= 4, `only ${ok.length} curses fit "${text}"`);
   }
   const S = table(3);
-  Object.assign(S, { phase: 'theme', round: 2, chooser: 'p0', cards: ['The 2000s'], curses: { p1: true, p2: true } });
+  Object.assign(S, { phase: 'theme', round: 2, chooser: 'p0', cards: ['The 2000s'], curses: { p1: 'p0', p2: 'p0' } });
   G.act(S, 'p0', { act: 'theme', text: 'The 2000s' });
   assert(!/1990|older|last 10/.test(Object.values(S.curses).join()));
   assert.notEqual(S.curses.p1, S.curses.p2);
@@ -135,9 +137,55 @@ test('big groups take turns picking, and curses wait for that turn', () => {
     assert.equal(S.phase, 'listen');
     assert.equal(S.order.length, 8);
     S.phase = 'shop';
-    if (round === 1) { cursed = S.order[0]; S.nextCurses = { [cursed]: true }; } // just picked, so not a picker in round 2
+    if (round === 1) { cursed = S.order[0]; S.nextCurses = { [cursed]: 'p0' }; } // just picked, so not a picker in round 2
   }
   assert.deepEqual(Object.values(counts), Array(16).fill(2));
+});
+
+test('curses are visible at once, who set them only at the end of the round', () => {
+  const S = table(3);
+  Object.assign(S, { phase: 'shop', round: 1, theme: { text: G.FREE } });
+  S.players[0].points = 100;
+  G.act(S, 'p0', { act: 'buy', item: 'curse', target: 'p1' });
+  G.advance(S);
+  assert(!JSON.stringify([G.tvView(S), G.phoneView(S, 'p1')]).includes('curse'), 'nothing leaks while the theme is chosen');
+  G.advance(S); // picks a card
+  assert.deepEqual(Object.keys(G.tvView(S).curses), ['p1']);
+  assert.match(G.phoneView(S, 'p1').curse, /^must/);
+  const secret = () => assert.equal(G.tvView(S).cursedBy ?? G.phoneView(S, 'p1').cursedBy, undefined);
+  secret(); pickAll(S); secret();
+  while (S.phase !== 'pickers') G.advance(S);
+  secret();
+  G.advance(S);
+  assert.deepEqual(G.tvView(S).cursedBy, { p1: 'p0' });
+  G.advance(S);
+  assert.equal(S.phase, 'results');
+  assert.deepEqual(G.phoneView(S, 'p1').cursedBy, { p1: 'p0' });
+});
+
+test('the last theme also comes from the cards and counts double', () => {
+  const S = table(3);
+  Object.assign(S, { phase: 'shop', round: S.rounds - 1 });
+  G.advance(S);
+  assert.equal(S.phase, 'theme');
+  assert.equal(S.cards.length, 3);
+  G.act(S, S.chooser, { act: 'theme', text: S.cards[1] });
+  assert.deepEqual(S.theme, { text: S.cards[1], double: true });
+});
+
+test('every text in the game has a French version', () => {
+  const read = f => fs.readFileSync(new URL(f, import.meta.url), 'utf8');
+  const used = new Set([...G.THEMES, G.FREE, ...G.CURSES.map(c => c[0]), ...Object.values(G.WHY), ...Object.values(G.SHOP).flatMap(i => [i.name, i.text, i.how])]);
+  const grab = (src, re) => { for (const m of src.matchAll(re)) used.add(m[1] ?? m[2]); };
+  for (const f of ['./public/tv.html', './public/phone.html', './public/common.js', './rules.js']) grab(read(f), /\bt\((?:'([^']*)'|"([^"]*)")/g);
+  for (const f of ['./game.js', './server.js']) grab(read(f), /\b(?:bad|fail)\((?:'([^']*)'|"([^"]*)")/g);
+  grab(read('./public/tv.html').match(/const NEXT = .*/)[0], /: '([^']*)'/g);
+  used.add('Not found'); used.add('Something went wrong. Try again.');
+  assert(used.size > 200);
+  const slots = s => [...new Set(s.match(/\{\d\}/g))].sort().join();
+  assert.deepEqual([...used].filter(s => !FR[s]), []);
+  assert.deepEqual([...used].filter(s => slots(s) !== slots(FR[s])), []);
+  assert.deepEqual(Object.keys(FR).filter(s => !used.has(s)), [], 'unused translations');
 });
 
 test('a whole random game reaches the final', () => {

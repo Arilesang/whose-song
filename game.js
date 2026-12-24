@@ -9,9 +9,9 @@ export const MAX_PLAYERS = 16, MAX_SONGS = 8, MAX_HEISTS = 3; // per game, per r
 export const SHOP = {
   gold: { name: 'Gold Record', text: 'Most Gold Records wins. One per shop visit, no limit in the last shop.', how: 'Counts as soon as you buy it.' },
   spy: { name: 'Spy', icon: '🕵️', cost: 25, text: 'Clears half the suspects for one song.', how: 'Tap it while a song plays, before you lock your answer.' },
-  double: { name: 'Double or Nothing', icon: '🎲', cost: 150, text: `Doubles your points for one song. A wrong title costs you ${POINTS.doubleLoss}.`, how: 'Tap it while a song plays, before you lock your answer.' },
-  curse: { name: 'Curse', icon: '😈', cost: 25, text: "Adds an extra rule to someone's next pick.", how: 'Starts by itself in the next round.', target: true },
-  heist: { name: 'Heist', icon: '🦹', cost: 0, text: `Once per game: a one-song duel. Name it first and steal a Gold Record. ${MAX_HEISTS} heists at most per shop.`, how: 'Starts as soon as the shop closes.', target: true },
+  double: { name: 'Double or Nothing', icon: '🎲', cost: 150, text: 'Doubles your points for one song. A wrong title costs you {0}.', n: POINTS.doubleLoss, how: 'Tap it while a song plays, before you lock your answer.' },
+  curse: { name: 'Curse', icon: '😈', cost: 25, text: "Adds an extra rule to someone's next pick. Your name is revealed at the end of the round.", how: 'Starts by itself in the next round.', target: true },
+  heist: { name: 'Heist', icon: '🦹', cost: 0, text: 'Once per game: a one-song duel. Name it first and steal a Gold Record. {0} heists at most per shop.', n: MAX_HEISTS, how: 'Starts as soon as the shop closes.', target: true },
 };
 export const priceOf = (S, item) => item === 'gold' ? GOLD_PER_PLAYER * Math.min(MAX_SONGS, Math.max(3, S.players.length)) : SHOP[item].cost;
 // [rule, themes it cannot be combined with]. Cursed players always get a rule that is possible with the theme.
@@ -21,17 +21,17 @@ export const CURSES = [
   ['must be sung by a woman', /duet/i], ['must be by a band', /duet/i], ['must be a song you can dance to', /cry|Disco|dancing|dance/i], ['must not be in English', /in the title|English|Country|One-hit|Canadian/],
   ['must be by an artist nobody has picked yet tonight', /$^/], ['must be a song everyone here knows', /secretly|Guilty/],
 ];
-export const THEMES = ['"Night" in the title', '"Love" in the title', 'A colour in the title', 'A number in the title', "A person's name in the title", 'A place in the title',
+export const THEMES = ['"Night" or "nuit" in the title', '"Love" or "amour" in the title', 'A colour in the title', 'A number in the title', "A person's name in the title", 'A place in the title',
   'A body part in the title', 'An animal in the title', 'Weather in the title', 'A one-word title', 'A question in the title', 'Food or drink in the title',
   'Disco', 'The 80s', 'The 90s', 'The 2000s', 'The 2010s', 'A song older than everyone here', 'Rock anthem', 'Country', 'Rap or hip-hop', 'One-hit wonder', 'By a Canadian artist',
   'From a movie', 'A TV theme or cartoon song', 'A duet', 'A cover version', 'Not in English', 'Guilty pleasure', 'Your teenage anthem', 'Best road trip song',
   'A song you secretly hate', 'Karaoke classic', 'Music for cleaning the house', 'First dance at a wedding', 'A song that makes you cry', 'Gets everyone dancing',
-  'A song another player would pick', 'Your entrance music'];
-const FREE = 'Free pick: any song you love';
+  'A song another player would pick', 'Your entrance music', 'Christmas songs'];
+export const FREE = 'Free pick: any song you love';
 const COLORS = ['#ff5a36', '#ffb800', '#12a594', '#3b82f6', '#e54891', '#7c5cff', '#5fae2e', '#c2571a', '#0f9fc4', '#a13dbd', '#d6336c', '#64748b', '#8b5e3c', '#9acd32', '#1e3a8a', '#ff9e9e'];
 
 export const newGame = (players = []) => ({
-  phase: 'lobby', rounds: 5, round: 0, used: [], usedHits: [], shopEnds: null, heists: [], pickers: null, pickCount: {}, theme: null, cards: [], chooser: null, curses: {}, nextCurses: {},
+  phase: 'lobby', rounds: 5, round: 0, used: [], usedHits: [], shopEnds: null, heists: [], pickers: null, pickCount: {}, theme: null, cards: [], chooser: null, curses: {}, nextCurses: {}, cursedBy: {}, // curses: player -> rule; nextCurses, cursedBy: player -> who did it
   picks: {}, order: [], idx: 0, answers: {}, votes: {}, themeVotes: {}, resolved: false, gains: {}, done: [], bought: [],
   players: players.map(p => ({ ...p, points: 0, gold: 0, spy: 0, double: 0, heist: 1, away: false })),
 });
@@ -140,7 +140,8 @@ export function scoreRound(S) {
 
 // Curses are drawn once the theme is known, so the two never contradict each other.
 function startPick(S, theme) {
-  S.theme = theme; S.phase = 'pick';
+  S.theme = last(S) ? { ...theme, double: true } : theme; S.phase = 'pick';
+  S.cursedBy = { ...S.curses };
   for (const id of Object.keys(S.curses)) {
     const fits = shuffle(CURSES.filter(([rule, clash]) => !clash.test(theme.text) && !Object.values(S.curses).includes(rule)));
     S.curses[id] = fits.length ? fits[0][0] : CURSES[0][0];
@@ -149,13 +150,12 @@ function startPick(S, theme) {
 
 function startRound(S) {
   S.round++;
-  Object.assign(S, { curses: S.nextCurses, nextCurses: {}, picks: {}, order: [], idx: 0, answers: {}, votes: {}, themeVotes: {}, resolved: false, gains: {}, done: [], bought: [], heists: [], cards: [], chooser: null });
+  Object.assign(S, { curses: S.nextCurses, nextCurses: {}, picks: {}, order: [], idx: 0, answers: {}, votes: {}, themeVotes: {}, resolved: false, gains: {}, done: [], bought: [], heists: [], cards: [], chooser: null, cursedBy: {} });
   // Big groups take turns picking: whoever has picked least so far goes first.
   const here = shuffle(S.players.filter(p => !p.away)).sort((a, b) => (S.pickCount[a.id] ?? 0) - (S.pickCount[b.id] ?? 0));
   S.pickers = S.players.length > MAX_SONGS && here.length ? here.slice(0, MAX_SONGS).map(p => p.id) : null;
-  for (const id of Object.keys(S.curses)) if (!isPicker(S, id)) { S.nextCurses[id] = true; delete S.curses[id]; } // waits for their turn
+  for (const id of Object.keys(S.curses)) if (!isPicker(S, id)) { S.nextCurses[id] = S.curses[id]; delete S.curses[id]; } // waits for their turn
   if (S.round === 1) return startPick(S, { text: FREE });
-  if (last(S)) return startPick(S, { text: 'Christmas songs', double: true });
   S.theme = null;
   S.cards = shuffle(THEMES.filter(t => !S.used.includes(t))).slice(0, 3);
   S.used.push(...S.cards);
@@ -280,7 +280,7 @@ export function act(S, id, m) {
       if (m.item === 'gold') { if (S.bought.includes(id) && !last(S)) bad('One Gold Record per visit'); S.bought.push(id); me.gold++; }
       else if (m.item === 'curse') {
         if (S.nextCurses[m.target]) bad('They are already cursed');
-        S.nextCurses[m.target] = true;
+        S.nextCurses[m.target] = id;
       } else if (m.item === 'heist') {
         if (!me.heist) bad('You already had your heist');
         if (!robbable(S, id).includes(m.target)) bad('You cannot rob them right now');
@@ -309,7 +309,8 @@ export function act(S, id, m) {
 
 // ---- What each screen may see. Secrets (who picked what, theme cards) never leave the server early.
 const pub = p => ({ id: p.id, name: p.name, color: p.color, points: p.points, gold: p.gold, away: p.away });
-const base = S => ({ phase: S.phase, round: S.round, rounds: S.rounds, theme: S.phase === 'theme' ? null : S.theme, idx: S.idx, total: S.order.length, resolved: S.resolved });
+const ROUND = ['pick', 'listen', 'review', 'pickers', 'results'];
+const base = S => ({ ...(ROUND.includes(S.phase) && { curses: S.curses }), ...((S.phase === 'results' || (S.phase === 'pickers' && S.resolved)) && { cursedBy: S.cursedBy }), phase: S.phase, round: S.round, rounds: S.rounds, theme: S.phase === 'theme' ? null : S.theme, idx: S.idx, total: S.order.length, resolved: S.resolved });
 const song = s => ({ title: s.title, artist: s.artist, art: s.art });
 
 function heistView(S) {
@@ -320,7 +321,7 @@ function heistView(S) {
 export function tvView(S) {
   const v = { ...base(S), players: S.players.map(pub), waiting: waiting(S), points: POINTS };
   if (S.phase === 'theme') v.chooser = S.chooser;
-  if (S.phase === 'pick') { v.curses = S.curses; v.pickers = S.pickers; }
+  if (S.phase === 'pick') v.pickers = S.pickers;
   if (S.phase === 'listen') v.preview = S.picks[owner(S)].preview;
   if (S.phase === 'review') {
     v.song = song(S.picks[owner(S)]);
