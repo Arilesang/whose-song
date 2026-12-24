@@ -6,7 +6,7 @@ function applyLang() {
   document.documentElement.lang = lang;
   document.title = t('Whose Song Is It?');
   document.getElementById('rules-title').textContent = t('Rulebook');
-  document.getElementById('rules-close').textContent = t('Close');
+  document.getElementById('rules-close').ariaLabel = t('Close');
   document.getElementById('rules-body').innerHTML = '';
 }
 function toggleLang() { lang = localStorage.lang = lang === 'fr' ? 'en' : 'fr'; applyLang(); render(); }
@@ -32,9 +32,8 @@ document.getElementById('rules-body').addEventListener('click', e => {
   if (b.dataset.step) { board.n += Number(b.dataset.step); return drawBoard(); }
   if (b.id === 'board-x2') { board.x2 = !board.x2; return drawBoard(); }
   if (b.classList.contains('tile')) {
-    const open = b.getAttribute('aria-expanded') === 'true';
-    for (const x of e.currentTarget.querySelectorAll('.tile')) x.setAttribute('aria-expanded', 'false');
-    b.setAttribute('aria-expanded', !open);
+    for (const x of e.currentTarget.querySelectorAll('.tile')) x.setAttribute('aria-pressed', x === b);
+    document.getElementById('board-why').innerHTML = `${b.querySelector('.icon').textContent} ${b.querySelector('.why').innerHTML}`;
   }
 });
 async function openRules() {
