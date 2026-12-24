@@ -93,6 +93,7 @@ dialog details:first-of-type { margin-top: 16px; }
 .tv .people { display: flex; flex-wrap: wrap; gap: 1vw 2vw; font-size: 2.2vw; }
 .tv .people button { font-size: inherit; padding: .3vw 1vw; }
 .tv .art { width: min(44vh, 30vw); aspect-ratio: 1; border-radius: 1vw; border: .35vw solid var(--ink); object-fit: cover; background: var(--ink); }
+.tv .cover { padding: 0; border: 0; background: none; flex: none; } .tv .cover img { display: block; }
 .tv table { border-collapse: collapse; width: 100%; background: var(--paper); border: .25vw solid var(--ink); }
 .tv td { padding: 1vh 1.2vw; border-top: .15vw solid var(--ink); overflow-wrap: anywhere; }
 .tv tr:first-child td { border-top: 0; }

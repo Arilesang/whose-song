@@ -71,6 +71,7 @@ test('secrets stay secret until the reveal', () => {
   T.answers[o] = Object.fromEntries(T.players.map(p => [p.id, { title: 'x', artist: '', who: null, done: true }]));
   T.idx = 0; T.phase = 'review';
   assert(G.tvView(T).rows.some(r => r.id === o), "the picker's bluff is listed like everyone else's");
+  assert.equal(G.tvView(T).preview, T.picks[o].preview, 'the recap plays the song on screen');
   S.phase = 'theme'; S.chooser = o; S.cards = ['a', 'b', 'c'];
   assert.equal(G.phoneView(S, other).cards, undefined);
   assert.equal(G.tvView(S).cards, undefined);

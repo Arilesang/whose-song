@@ -338,7 +338,7 @@ export function tvView(S) {
   const v = { ...base(S), players: S.players.map(pub), waiting: waiting(S), points: POINTS };
   if (S.phase === 'theme') v.chooser = S.chooser;
   if (S.phase === 'pick') v.pickers = S.pickers;
-  if (S.phase === 'listen') v.preview = S.picks[owner(S)].preview;
+  if (['listen', 'review'].includes(S.phase)) v.preview = S.picks[owner(S)].preview;
   if (S.phase === 'review') {
     v.song = song(S.picks[owner(S)]);
     v.rows = votable(S, owner(S)).map(a => ({ id: a.id, title: a.title, artist: a.artist, ...(S.resolved && { ok: verdict(S, owner(S), a) }) }));

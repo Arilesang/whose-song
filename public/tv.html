@@ -42,7 +42,7 @@ const SCREENS = {
       ${curses()}</div>`,
   listen: () => `<div class="disc ${audio.paused ? '' : 'on'}"><span>${v.idx + 1}/${v.total}</span></div>
     <div class="col"><h1>${t('What is it? Whose is it?')}</h1><p>🎵 ${t('Title')} &nbsp; 🎤 ${t('Artist')} &nbsp; 🔍 ${t('Who picked it')}</p><p>${esc(t(v.theme.text))}</p>${curses(true)}<p><button data-act="replay">${t('Play the clip')}</button></p></div>`,
-  review: () => `<img class="art" src="${esc(v.song.art)}" alt=""><div class="col" style="flex:1"><h2>${esc(v.song.title)}</h2><p>${esc(v.song.artist)}</p>
+  review: () => `<button class="cover" data-act="replay" aria-label="${t('Play the clip')}"><img class="art" src="${esc(v.song.art)}" alt=""></button><div class="col" style="flex:1"><h2>${esc(v.song.title)}</h2><p>${esc(v.song.artist)}</p>
       ${v.rows.length ? `<table class="${v.rows.length > 8 ? 'split' : ''}">${v.rows.map(r => `<tr><td>${chip(r.id)}</td><td>🎵 ${esc(r.title) || '–'}${r.ok && r.title ? `<br> ${mark(r.ok.title)}` : ''}</td><td>🎤 ${esc(r.artist) || '–'}${r.ok && r.artist ? `<br> ${mark(r.ok.artist)}` : ''}</td></tr>`).join('')}</table>` : `<p>${t('Nobody even tried to name it!')}</p>`}
       <p>${v.resolved ? '' : t('Vote on your phones: did they get it right?')}</p></div>`,
   pickers: () => `<div class="col" style="width:100%"><h2>${t('Who picked what')}</h2><div class="grid">${v.reveal.map(r => `<div class="card"><img src="${esc(r.art)}" alt=""><div>
@@ -78,7 +78,7 @@ function render() {
     <span class="row"><button data-act="lang">${lang === 'fr' ? 'English' : 'Français'}</button><button data-act="rules">📖 ${t('Rulebook')}</button>${v.round && v.phase !== 'final' ? `<button data-act="restart">${t('Start over')}</button>` : ''}<button class="main" data-act="next">${t((v.resolved ? '' : NEXT[v.phase]) || NEXT[v.resolved ? 'next' : 'vote'])}</button></span></footer>`;
   clock();
   const key = v.preview ? `${v.phase}/${v.round}/${v.idx}` : '';
-  if (key !== playing) { playing = key; if (key) { audio.src = v.preview; play(); } else audio.pause(); }
+  if (key !== playing) { playing = key; if (key) { audio.src = v.preview; audio.loop = v.phase === 'review'; play(); } else audio.pause(); }
 }
 for (const e of ['play', 'pause', 'ended']) audio.addEventListener(e, () => document.querySelector('.disc')?.classList.toggle('on', !audio.paused));
 
