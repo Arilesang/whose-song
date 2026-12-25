@@ -8,7 +8,9 @@ import { HITS, HEIST_STARS } from './hits.js';
 import { rules } from './rules.js';
 
 const PORT = Number(process.env.PORT) || 3000;
-const SHOP_SECONDS = 60, MAX_ROOMS = 200, ROOM_HOURS = 12;
+const SPEED = Number(process.env.SPEED) || 1; // SPEED=10 makes every timer ten times shorter, for testing
+const GRACE = 800; // ms after zero: answers typed at the last second still arrive
+const MAX_ROOMS = 200, ROOM_HOURS = 12;
 const COUNTRY = process.env.COUNTRY || new Intl.Locale(Intl.DateTimeFormat().resolvedOptions().locale).region || 'US';
 
 const COUNTRIES = [...new Set([COUNTRY, 'FR'])]; // each country's store misses songs: the next one is asked only if the first lacks the song
@@ -26,7 +28,7 @@ function joinUrl(req, code) {
 }
 
 // ponytail: rooms live in memory on one server; the TV holds a backup and restores its room after a restart.
-const rooms = new Map(); // code -> { code, key, S, streams, used, hunting }
+const rooms = new Map(); // code -> { code, key, S, streams, used, hunting, step, total, ends, left } (left: ms remaining while paused)
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels: no accidental words, nothing that looks like a digit
 function openRoom(m) {
   const wanted = /^[A-Z]{4}$/.test(m.code) && typeof m.key === 'string' && m.key.length >= 30 ? rooms.get(m.code) ?? 'free' : null;
@@ -35,34 +37,51 @@ function openRoom(m) {
   const back = wanted === 'free' && Array.isArray(m.state?.players);
   let code = m.code;
   if (!back) do code = Array.from({ length: 4 }, () => LETTERS[randomInt(LETTERS.length)]).join(''); while (rooms.has(code));
-  const room = { code, key: back ? m.key : randomUUID(), S: back ? { ...G.newGame(), ...m.state, shopEnds: null } : G.newGame(), streams: new Set(), used: Date.now(), hunting: false };
+  const room = { code, key: back ? m.key : randomUUID(), S: back ? { ...G.newGame(), ...m.state } : G.newGame(), streams: new Set(), used: Date.now(), hunting: false };
   rooms.set(code, room);
-  if (back) changed(room); // restarts the shop clock or the heist song search
+  if (back) changed(room); // restarts the timer or the heist song search
   return room;
 }
 
 const byToken = (room, t) => t && room.S.players.find(p => p.token === t);
 function push(room) {
-  const { S } = room;
+  const { S } = room, paused = room.left != null;
+  const time = room.ends && { left: room.left ?? room.ends - Date.now(), total: room.total, paused };
   for (const c of room.streams) {
-    const view = c.tv ? { ...G.tvView(S), code: room.code, joinUrl: c.joinUrl } : G.phoneView(S, byToken(room, c.token)?.id), body = JSON.stringify(view);
-    if (body !== c.sent) { c.sent = body; c.res.write(`data: ${JSON.stringify({ ...view, shopLeft: S.phase === 'shop' && S.shopEnds ? S.shopEnds - Date.now() : null })}\n\n`); }
+    const view = c.tv ? { ...G.tvView(S), code: room.code, joinUrl: c.joinUrl } : G.phoneView(S, byToken(room, c.token)?.id), body = JSON.stringify([view, room.ends, paused]);
+    if (body !== c.sent) { c.sent = body; c.res.write(`data: ${JSON.stringify({ ...view, time })}\n\n`); }
   }
   room.backup ??= setTimeout(() => { room.backup = null; for (const c of room.streams) if (c.tv) c.res.write(`event: backup\ndata: ${JSON.stringify(room.S)}\n\n`); }, 1000);
 }
+const stepOf = S => [S.phase, S.round, S.idx, S.resolved, S.phase === 'heist' && !!S.heists[S.idx].song].join();
 function changed(room) {
   const { S } = room;
   room.used = Date.now();
-  if (S.phase === 'shop') S.shopEnds ??= Date.now() + SHOP_SECONDS * 1000;
+  const step = stepOf(S);
+  if (step !== room.step) { // a new step: restart the timer, and stay paused if the game was
+    room.step = step;
+    room.total = G.seconds(S) * 1000 / SPEED;
+    room.ends = room.total ? Date.now() + room.total : null;
+    room.left = room.ends && room.left != null ? room.total : null;
+  }
   push(room); heistSong(room);
+}
+function pause(room) {
+  if (!room.ends) return;
+  if (room.left == null) room.left = Math.max(0, room.ends - Date.now());
+  else { room.ends = Date.now() + room.left; room.left = null; }
+}
+function timeUp(room) {
+  try { G.advance(room.S); } catch (e) { if (!e.user) throw e; room.step = null; } // nobody picked a song: same step, new timer
+  changed(room);
 }
 function drop(room) { rooms.delete(room.code); for (const c of room.streams) c.res.end(); }
 setInterval(() => {
   for (const room of rooms.values()) try {
     if (Date.now() - room.used > ROOM_HOURS * 3600e3) drop(room);
-    else if (room.S.phase === 'shop' && room.S.shopEnds && Date.now() > room.S.shopEnds) { G.advance(room.S); changed(room); }
+    else if (room.ends && room.left == null && Date.now() > room.ends + GRACE && [...room.streams].some(c => c.tv)) timeUp(room); // without a TV the game waits
   } catch (e) { console.error(e); drop(room); }
-}, 500);
+}, 250);
 setInterval(() => { for (const r of rooms.values()) for (const c of r.streams) c.res.write(': ping\n\n'); }, 20000);
 
 // Finds a clip for the heist that is about to start.
@@ -273,7 +292,12 @@ const server = http.createServer(async (req, res) => {
         G.join(S, randomUUID().slice(0, 8), token, m.name);
         changed(room); return json({ token });
       }
-      if (m.key) { if (m.key !== room.key) fail('Not allowed', 403); if (m.act === 'apple') { errands.get(m.id)?.(Array.isArray(m.results) ? m.results : null); return json({ ok: true }); } G.host(S, m); changed(room); return json({ ok: true }); }
+      if (m.key) { if (m.key !== room.key) fail('Not allowed', 403); if (m.act === 'apple') { errands.get(m.id)?.(Array.isArray(m.results) ? m.results : null); return json({ ok: true }); } 
+        const before = stepOf(S);
+        if (m.act === 'pause') pause(room); else G.host(S, m);
+        if (m.act === 'next' && stepOf(S) !== before) room.left = null; // pressing on ends the pause
+        changed(room); return json({ ok: true });
+      }
       const me = byToken(room, m.token) ?? fail('Join the game first', 403);
       if (m.act === 'pick') m.song = cleanSong(m.song);
       G.act(S, me.id, m);

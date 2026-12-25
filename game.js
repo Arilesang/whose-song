@@ -31,7 +31,7 @@ export const FREE = 'Free pick: any song you love';
 const COLORS = ['#ff5a36', '#ffb800', '#12a594', '#3b82f6', '#e54891', '#7c5cff', '#5fae2e', '#c2571a', '#0f9fc4', '#a13dbd', '#d6336c', '#64748b', '#8b5e3c', '#9acd32', '#1e3a8a', '#ff9e9e'];
 
 export const newGame = (players = []) => ({
-  phase: 'lobby', rounds: 5, round: 0, used: [], usedHits: [], shopEnds: null, heists: [], pickers: null, pickCount: {}, theme: null, cards: [], chooser: null, curses: {}, nextCurses: {}, cursedBy: {}, // curses: player -> rule; nextCurses, cursedBy: player -> who did it
+  phase: 'lobby', rounds: 5, round: 0, used: [], usedHits: [], heists: [], pickers: null, pickCount: {}, theme: null, cards: [], chooser: null, curses: {}, nextCurses: {}, cursedBy: {}, // curses: player -> rule; nextCurses, cursedBy: player -> who did it
   picks: {}, order: [], twins: {}, idx: 0, // order: one player per song played; twins: that player -> others who picked the same song
   answers: {}, votes: {}, themeVotes: {}, resolved: false, gains: {}, done: [], bought: [],
   players: players.map(p => ({ ...p, points: 0, gold: 0, spy: 0, double: 0, heist: 1, away: false })),
@@ -111,6 +111,22 @@ export function waiting(S) {
     case 'shop': return not(p => S.done.includes(p.id));
     case 'heist': return S.resolved ? [] : here.filter(p => [S.heists[S.idx].from, S.heists[S.idx].to].includes(p.id)).map(p => p.id);
     default: return [];
+  }
+}
+
+// How long the current step may last, in seconds, before the server calls advance(). null: no limit.
+export function seconds(S) {
+  const rows = S.phase === 'review' ? votable(S, owner(S)).length : 0;
+  switch (S.phase) {
+    case 'theme': return 30;
+    case 'pick': return 150;
+    case 'listen': return 45;
+    case 'review': return S.resolved ? 8 + Math.ceil(rows / 2) : 15 + 3 * rows;
+    case 'pickers': return S.resolved ? 8 + 2 * allPickers(S).length : 20 + 3 * allPickers(S).length;
+    case 'results': return 10 + Math.ceil(S.players.length / 2);
+    case 'shop': return 60;
+    case 'heist': return S.resolved ? 8 : S.heists[S.idx].song ? 40 : 25; // 25: still looking for a song
+    default: return null;
   }
 }
 
@@ -219,7 +235,7 @@ export function advance(S) {
     case 'pickers':
       if (!S.resolved) { S.resolved = true; return; }
       scoreRound(S); S.phase = 'results'; S.resolved = false; return;
-    case 'results': S.phase = 'shop'; S.shopEnds = null; S.resolved = false; return;
+    case 'results': S.phase = 'shop'; S.resolved = false; return;
     case 'shop': return afterShop(S);
     case 'heist':
       if (!S.resolved) { S.resolved = true; return; } // nobody knew it: the record stays put
@@ -356,7 +372,6 @@ export function tvView(S) {
   }
   if (S.phase === 'pickers') v.reveal = S.order.flatMap(o => owners(S, o).map(id => ({ id, ...song(S.picks[id]), curse: S.curses[id], caught: answersFor(S, o).filter(a => a.who === id).map(a => a.id), incognito: incognito(S, o), busted: busted(S, o, id), same: owners(S, o).filter(x => x !== id), ...(S.resolved && { off: offTheme(S, id) }) })));
   if (['results', 'final'].includes(S.phase)) { v.ranking = ranked(S).map(p => p.id); v.gains = S.gains; }
-  if (S.phase === 'shop') v.shopEnds = S.shopEnds;
   if (S.phase === 'heist') Object.assign(v, heistView(S), { preview: S.heists[S.idx].song?.preview });
   return v;
 }

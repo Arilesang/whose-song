@@ -1,6 +1,7 @@
 // Plays a whole game over HTTP: one host (the TV) and N simulated phones. Exit code 1 if anything goes wrong.
 //   node tools/playtest.mjs [url] [players] [rounds]      default: http://localhost:3000 5 3
-const [url = 'http://localhost:3000', count = '5', rounds = '3'] = process.argv.slice(2);
+// Add "auto" as a 4th argument to never press the TV button: the timers must finish the game (start the server with SPEED=10).
+const [url = 'http://localhost:3000', count = '5', rounds = '3', auto] = process.argv.slice(2);
 const LIMIT = 120_000, started = Date.now(), errors = [], trail = [], sleep = ms => new Promise(r => setTimeout(r, ms));
 const SONGS = ['sweet caroline', 'take on me', 'mamma mia abba', 'wannabe spice girls', 'hotel california', 'september earth wind fire', 'last christmas wham', 'dancing queen abba', 'thriller michael jackson',
   'africa toto', 'believe cher', 'hello adele', 'billie jean', 'jolene dolly parton', 'yellow coldplay', 'respect aretha franklin', 'feliz navidad'];
@@ -69,5 +70,5 @@ for (let since = Date.now(), last = ''; ; await sleep(80)) {
   if (v.phase === 'final') { console.log(`${v.players.length} players, gold records: ${v.players.map(p => p.gold).join(' ')}`); finish('FINISHED'); }
   const stuck = Date.now() - since > 20_000;
   if (stuck) errors.push(`stuck in ${v.phase}${v.round}, waiting for ${v.waiting.length}`);
-  if (stuck || v.phase === 'lobby' || v.phase === 'results' || v.resolved || (v.phase === 'heist' && v.ready)) { await post('/api', { r: code, key, act: 'next', phase: v.phase, idx: v.idx, resolved: v.resolved }); await sleep(200); }
+  if (stuck || v.phase === 'lobby' || (!auto && (v.phase === 'results' || v.resolved || (v.phase === 'heist' && v.ready)))) { await post('/api', { r: code, key, act: 'next', phase: v.phase, idx: v.idx, resolved: v.resolved }); await sleep(200); }
 }

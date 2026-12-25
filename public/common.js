@@ -10,6 +10,21 @@ function applyLang() {
   document.getElementById('rules-body').innerHTML = '';
 }
 function toggleLang() { lang = localStorage.lang = lang === 'fr' ? 'en' : 'fr'; applyLang(); render(); }
+// The timer of the current step: a bar across the top of the screen, and the seconds in #time.
+let time = null, ends = 0;
+function setTime(x) { time = x; ends = x ? Date.now() + x.left : 0; }
+const timeLeft = () => !time ? Infinity : time.paused ? time.left : Math.max(0, ends - Date.now());
+function drawClock() {
+  const left = timeLeft(), secs = Math.ceil(left / 1000), el = document.getElementById('time');
+  document.getElementById('bar').style.transform = `scaleX(${time ? Math.min(1, left / time.total) : 0})`;
+  document.body.classList.toggle('soon', !!time && !time.paused && secs <= 5);
+  if (!el) return;
+  const text = !time ? '' : time.paused ? '⏸' : secs < 60 ? String(secs) : `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+  if (el.textContent !== text) el.textContent = text;
+}
+setInterval(drawClock, 200);
+// A new step fades in instead of jumping (scale, not a slide: moving the page down flashes a scrollbar).
+function fadeIn(el) { if (!matchMedia('(prefers-reduced-motion: reduce)').matches) el.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 450, easing: 'ease-out' }); }
 // The points board in the rulebook: group size and last-round switch update every number.
 const points = { n: 0, x2: false };
 function drawBoard() {

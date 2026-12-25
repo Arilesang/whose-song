@@ -269,6 +269,23 @@ test('chaos: late arrivals, people leaving, shared songs and wrong taps never br
   }
 });
 
+test('every step but the lobby and the final has a timer', () => {
+  const S = table(4);
+  assert.equal(G.seconds(S), null);
+  S.players[1].gold = 1; S.rounds = 2;
+  const seen = new Set();
+  G.advance(S);
+  while (S.phase !== 'final') { // nobody touches anything after picking: time alone finishes the game
+    seen.add(S.phase);
+    assert(G.seconds(S) >= 8 && G.seconds(S) <= 150, S.phase);
+    if (S.phase === 'pick') { pickAll(S); continue; }
+    if (S.phase === 'shop' && S.players[0].heist) G.act(S, 'p0', { act: 'buy', item: 'heist', target: 'p1' });
+    G.advance(S);
+  }
+  assert.equal(seen.size, 8);
+  assert.equal(G.seconds(S), null);
+});
+
 test('a whole random game reaches the final', () => {
   for (let g = 0; g < 45; g++) {
     const S = table(2 + g % 15);

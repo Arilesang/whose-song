@@ -13,6 +13,7 @@ Family party game. One browser is the TV, phones are the controllers. Players se
 | Run locally | `npm start`, then http://localhost:3000/tv |
 | Tests (seconds) | `npm test` |
 | Full game over HTTP | `node tools/playtest.mjs [url] [players] [rounds]` (works against the live URL too) |
+| Timers only, no clicks | `SPEED=10 npm start` (bash), then `node tools/playtest.mjs http://localhost:3000 5 3 auto` |
 | Song search check | `node tools/searchtest.mjs [url] "drill fr 4" "zoo de kaaris"` |
 | Balance check | `node tools/simulate.mjs [players] [games]` |
 | Is the live site up to date? | `curl -s <live>/fr.js` and compare with `public/fr.js` |
@@ -24,7 +25,7 @@ Family party game. One browser is the TV, phones are the controllers. Players se
 | File | Role |
 |---|---|
 | `game.js` | All rules. Plain JSON state `S` in and out, no network or timers. Prices, points, themes, curses and limits are constants at the top |
-| `server.js` | HTTP, rooms, live updates (SSE), song search, shop timer, heist song search |
+| `server.js` | HTTP, rooms, live updates (SSE), song search, step timers, heist song search |
 | `rules.js` | Rulebook HTML for `/rules?lang=`, built from the constants in `game.js` |
 | `hits.js` | Heist songs |
 | `library.json` | Songs of likely artists, searched first and without asking Apple. Built by `tools/build-library.mjs` (rerun it to add the artists still missing) |
@@ -42,6 +43,7 @@ The only dependency is `qrcode`. No build step, no framework: keep it that way.
 **Phases:** `lobby → theme → pick → listen → review → pickers → results → shop → heist → (theme… | final)`. `heist` only if one was bought. Round 1 skips `theme` (free pick). Last round counts double.
 - `advance(S)` moves to the next phase. `waiting(S)` lists who is holding things up. `settle(S)` advances when nobody is.
 - `S.resolved` = the vote is closed and results are showing. The TV button then says Next. Reset it to `false` when entering a phase that has no vote.
+- **Timers:** `seconds(S)` in `game.js` says how long each step lasts; `changed()` in `server.js` restarts the clock at each new step and `timeUp()` calls `advance`. The clock lives on the room, not in `S`. The TV can pause it, and nothing moves while no TV page is open. Screens get `time: { left, total, paused }` and draw it with `drawClock()`.
 - `S.idx` = current song in `listen`/`review`, current duel in `heist`.
 
 **Data flow:** phone or TV → `POST /api` → `act()` (player) or `host()` (TV) changes `S` → `push()` sends each screen its own view by SSE.
@@ -61,7 +63,7 @@ The only dependency is `qrcode`. No build step, no framework: keep it that way.
 - **Any visible text:** write English in the code as `t('…')` (or `bad`/`fail`), and add the same string to `public/fr.js`. The test fails on missing, unused or mismatched entries. Quebec French; "tu" on phones, "vous" on the TV.
 - **Theme or curse:** add to `THEMES`/`CURSES`. A curse is `[rule, regex of themes it clashes with]`, matched against the English text.
 - **Points or price:** change the constant, run `simulate.mjs` for 4, 6 and 10 players, then the tests. The rulebook updates itself.
-- **New phase:** `advance`, `waiting`, both views, `SCREENS` in both pages, `NEXT` in `tv.html`, a colour in `style.css`.
+- **New phase:** `advance`, `waiting`, `seconds`, `upNext` in `tv.html`, both views, `SCREENS` in both pages, `NEXT` in `tv.html`, a colour in `style.css`.
 - **TV layout:** must fit without scrolling at 1280×720 with 16 players (`.crowd` styles start at 7).
 - **Emoji:** avoid ones newer than 2018; they show as boxes on Windows 10.
 - Restart the server after changing any `.js` in the root. Files in `public/` are read on each request.
@@ -76,7 +78,8 @@ The only dependency is `qrcode`. No build step, no framework: keep it that way.
 | Apple refuses the server (Render hits the limit fast) | The server hands the request to the open TV page (`ask` event in `tv.html`, `askTv` in `server.js`), which searches from its own connection |
 | "Too many searches" | Apple's limit. Wait a few seconds |
 | No sound | The browser needs one click first: press Play the clip. Check the PC's audio output |
-| Game stuck | Click the player's name next to "Waiting for", or the main button, on the TV |
+| Game moves too fast | Press Pause on the TV, or change `seconds()` in `game.js` |
+| Game stuck | Check that it is not paused. Click the player's name next to "Waiting for", or the main button, on the TV |
 | TV shows an old game | Start over, or clear `localStorage.tv` |
 | Phones can't reach a local server | Windows firewall or a Public Wi-Fi profile. Use the live site instead |
 
@@ -92,4 +95,4 @@ The only dependency is `qrcode`. No build step, no framework: keep it that way.
 
 - Double or Nothing as a blind bet, placed before the song plays.
 - Busted when *most* people guess you, instead of everyone.
-- Answer timers; choosing which part of a song plays.
+- Choosing which part of a song plays.

@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<div id="bar"></div>
 <div class="tv" id="app"></div>
 <dialog id="rules" aria-labelledby="rules-title"><div class="rules-head"><h2 id="rules-title"></h2><form method="dialog"><button class="main" id="rules-close">✕</button></form></div><div id="rules-body"></div></dialog>
 <audio id="audio" preload="auto"></audio>
@@ -15,7 +16,7 @@
 <script src="/common.js"></script>
 <script>
 const app = document.getElementById('app'), audio = document.getElementById('audio');
-let v, es, shopEnds, playing = '';
+let v, es, playing = '', shown = '';
 const mem = JSON.parse(localStorage.tv ?? '{}'); // this TV's room { code, key, state }
 const P = id => v.players.find(p => p.id === id) ?? { name: '?', color: '#999' };
 const chip = id => `<span class="chip" style="--c:${P(id).color}">${v.curses?.[id] ? '<span class="hex">😈</span> ' : ''}${esc(P(id).name)}</span>`;
@@ -51,7 +52,7 @@ const SCREENS = {
       <small>${r.busted ? `<b class="no">🚨 ${t('Busted! Everyone knew')}</b>` : r.caught.length ? '🔍 ' + esc(t('Caught by {0}', r.caught.map(id => P(id).name).join(', '))) : r.incognito ? '👻 ' + t('Incognito! Nobody knew') : t('Nobody guessed')}</small>${r.same.length ? `<small><b>👯 ${esc(t('Same song as {0}', r.same.map(id => P(id).name).join(', ')))}</b></small>` : ''}${r.off ? `<b class="no">🚫 ${t('Off theme!')}</b>` : ''}</div></div>`).join('')}</div>
       <p>${v.resolved ? '' : t('Vote on your phones: was anyone off theme?')}</p>${cursedBy()}</div>`,
   results: () => `<div class="col" style="width:100%"><h2>${t('After round {0}', v.round)}</h2>${board(true)}${cursedBy()}</div>`,
-  shop: () => `<div class="col"><h1>${t('The shop is open')}</h1><p>${t('Most Gold Records wins. What are you buying?')}</p><p>🕵️ ${t('Spy')} &nbsp; 🎲 ${t('Double or Nothing')} &nbsp; 😈 ${t('Curse')} &nbsp; 🦹 ${t('Heist')}</p><h2 id="clock"></h2></div><div class="col">${board(false)}</div>`,
+  shop: () => `<div class="col"><h1>${t('The shop is open')}</h1><p>${t('Most Gold Records wins. What are you buying?')}</p><p>🕵️ ${t('Spy')} &nbsp; 🎲 ${t('Double or Nothing')} &nbsp; 😈 ${t('Curse')} &nbsp; 🦹 ${t('Heist')}</p></div><div class="col">${board(false)}</div>`,
   heist: () => `<div class="disc ${audio.paused ? '' : 'on'}"></div><div class="col"><h1>${v.resolved ? (v.winner ? esc(v.winner === v.from ? t('{0} steals the record!', P(v.winner).name) : t('{0} keeps the record!', P(v.winner).name)) : t('Nobody knew it!')) : '🦹 ' + t('Heist!')}</h1>
       <p style="font-size:1.3em">${t('{0} is robbing {1}', chip(v.from), chip(v.to))}</p>
       <p>${v.song ? esc(t('It was {0}, {1}', v.song.title, v.song.artist)) : v.resolved ? t('The record stays where it is.') : v.ready ? t('First to type the title gets the Gold Record.') : t('Finding a song…')}</p>
@@ -66,8 +67,20 @@ function board(gains) {
 }
 const NEXT = { next: 'Next', vote: 'Close the vote', lobby: 'Start the game', theme: 'Choose for them', pick: 'Start listening', listen: 'Next', results: 'Open the shop', shop: 'Close the shop', heist: 'Nobody knows it', final: 'New game, same players' };
 
-function clock() { const c = document.getElementById('clock'); if (c && shopEnds) c.textContent = t('{0} seconds', Math.max(0, Math.ceil((shopEnds - Date.now()) / 1000))); }
-setInterval(clock, 500);
+// What happens when the timer reaches zero.
+function upNext() {
+  const more = v.idx + 1 < v.total;
+  switch (v.phase) {
+    case 'theme': return t('Next: pick a song');
+    case 'pick': return t('Next: the songs play');
+    case 'listen': return more ? t('Next: another song') : t('Next: the answers');
+    case 'review': return !v.resolved ? t('Next: the vote result') : more ? t('Next: another answer') : t('Next: who picked what');
+    case 'pickers': return v.resolved ? t('Next: the points') : t('Next: the vote result');
+    case 'results': return t('Next: the shop');
+    case 'shop': return t('Until the shop closes');
+    case 'heist': return v.resolved ? t('Next: back to the game') : v.ready ? t('To name the song') : '';
+  }
+}
 function play() { audio.currentTime = 0; audio.play().then(() => soundOff(false)).catch(e => soundOff(e.name === 'NotAllowedError')); }
 function soundOff(off) { const b = document.getElementById('sound'); b.hidden = !off; b.textContent = '🔇 ' + t('Click anywhere to turn on the sound'); }
 document.addEventListener('click', () => { if (!document.getElementById('sound').hidden) play(); navigator.wakeLock?.request('screen').catch(() => {}); }); // also keeps the screen awake
@@ -75,11 +88,13 @@ function render() {
   document.body.dataset.phase = v.phase;
   const wait = v.waiting.filter(id => v.players.some(p => p.id === id));
   app.className = 'tv' + (v.players.length > 6 ? ' crowd ' + v.phase : '');
-  app.innerHTML = `${v.round ? `<div class="head"><span>${t('Round {0} of {1}', v.round, v.rounds)}${v.round === v.rounds ? ' ×2' : ''}</span><span>${v.theme ? esc(t(v.theme.text)) : ''}</span></div>` : ''}
+  app.innerHTML = `${v.round ? `<div class="head"><span>${t('Round {0} of {1}', v.round, v.rounds)}${v.round === v.rounds ? ' ×2' : ''}</span><span class="timer">${time ? `<small>${time.paused ? t('Paused') : upNext()}</small><b id="time"></b>` : ''}</span><span>${v.theme ? esc(t(v.theme.text)) : ''}</span></div>` : ''}
     <main>${SCREENS[v.phase]()}</main>
-    <footer><span>${wait.length > 6 ? t('Waiting for {0} players', wait.length) : wait.length ? t('Waiting for') + ' ' + wait.map(id => `<button data-act="away" data-id="${id}" title="${esc(t('Stop waiting for {0}', P(id).name))}">${chip(id)}</button>`).join(' ') + ` <small>${t('Click a name to skip them')}</small>` : ['listen', 'review', 'heist'].includes(v.phase) ? t('Previews provided courtesy of iTunes') : ''}</span>
-    <span class="row"><button data-act="lang">${lang === 'fr' ? 'English' : 'Français'}</button><button data-act="rules">📖 ${t('Rulebook')}</button>${v.round && v.phase !== 'final' ? `<button data-act="restart">${t('Start over')}</button>` : ''}<button class="main" data-act="next">${t((v.resolved ? '' : NEXT[v.phase]) || NEXT[v.resolved ? 'next' : 'vote'])}</button></span></footer>`;
-  clock();
+    <footer><span>${wait.length > 4 ? t('Waiting for {0} players', wait.length) : wait.length ? t('Waiting for') + ' ' + wait.map(id => `<button data-act="away" data-id="${id}" title="${esc(t('Stop waiting for {0}', P(id).name))}">${chip(id)}</button>`).join(' ') + ` <small>${t('Click a name to skip them')}</small>` : ['listen', 'review', 'heist'].includes(v.phase) ? t('Previews provided courtesy of iTunes') : ''}</span>
+    <span class="row"><button data-act="lang">${lang === 'fr' ? 'English' : 'Français'}</button><button data-act="rules">📖 ${t('Rulebook')}</button>${v.round && v.phase !== 'final' ? `<button data-act="restart">${t('Start over')}</button>` : ''}${time ? `<button data-act="pause">${time.paused ? '▶ ' + t('Resume') : '⏸ ' + t('Pause')}</button>` : ''}<button class="${time ? '' : 'main'}" data-act="next">${t((v.resolved ? '' : NEXT[v.phase]) || NEXT[v.resolved ? 'next' : 'vote'])}</button></span></footer>`;
+  drawClock();
+  const step = [v.phase, v.round, v.idx].join();
+  if (step !== shown) { shown = step; fadeIn(app); }
   const key = v.preview ? `${v.phase}/${v.round}/${v.idx}` : '';
   if (key !== playing) { playing = key; if (key) { audio.src = v.preview; audio.loop = true; play(); } else audio.pause(); }
 }
@@ -102,7 +117,7 @@ async function connect() {
     if (!r.ok) throw 0;
     Object.assign(mem, await r.json());
     es = new EventSource('/events?' + new URLSearchParams({ r: mem.code, key: mem.key, helps: 1 }));
-    es.onmessage = e => { v = JSON.parse(e.data); shopEnds = v.shopLeft && Date.now() + v.shopLeft; render(); };
+    es.onmessage = e => { v = JSON.parse(e.data); setTime(v.time); render(); };
     es.addEventListener('backup', e => { mem.state = JSON.parse(e.data); localStorage.tv = JSON.stringify(mem); });
     es.addEventListener('ask', async e => { // the server's connection is over Apple's limit: search from here
       const { id, url } = JSON.parse(e.data);

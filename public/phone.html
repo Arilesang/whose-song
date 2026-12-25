@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<div id="bar"></div>
 <div class="phone" id="app"></div>
 <dialog id="rules" aria-labelledby="rules-title"><div class="rules-head"><h2 id="rules-title"></h2><form method="dialog"><button class="main" id="rules-close">✕</button></form></div><div id="rules-body"></div></dialog>
 <div id="toast" role="status"></div>
@@ -15,7 +16,7 @@
 <script>
 const app = document.getElementById('app'), toastEl = document.getElementById('toast');
 const room = (new URLSearchParams(location.search).get('r') ?? '').toUpperCase();
-let shopEnds, token = localStorage.token || '', v, es, key = '', D = {}; // D: what this phone has typed in the current step
+let token = localStorage.token || '', v, es, key = '', D = {}; // D: what this phone has typed in the current step
 const N = id => v.names.find(p => p.id === id) ?? { name: '?', color: '#999' };
 const chip = id => `<span class="chip" style="--c:${N(id).color}">${v.curses?.[id] ? '<span class="hex">😈</span> ' : ''}${esc(N(id).name)}</span>`;
 let toastTimer;
@@ -35,7 +36,7 @@ function connect() {
   es = new EventSource('/events?' + new URLSearchParams({ r: room, token }));
   const mine = es;
   es.onerror = () => { if (mine === es && mine.readyState === EventSource.CLOSED) { if (!v) { v = { phase: 'home', lost: true }; render(); } setTimeout(() => mine === es && connect(), 2000); } };
-  es.onmessage = e => { v = JSON.parse(e.data); shopEnds = v.shopLeft && Date.now() + v.shopLeft; render(); };
+  es.onmessage = e => { v = JSON.parse(e.data); setTime(v.time); render(); };
 }
 
 const wait = (h, p = t('Look at the TV')) => `<h1>${h}</h1><p>${p}</p>`;
@@ -85,7 +86,7 @@ const SCREENS = {
     <button class="main" data-do="themeVote">${t('Send my votes')}</button>`,
   results: () => `<h1>${v.gain?.total > 0 ? '+' : ''}${v.gain?.total ?? 0} ⭐</h1>${(v.gain?.parts ?? []).map(([w, n]) => `<div class="row"><span class="grow">${esc(t(w))}</span><b class="${n < 0 ? 'no' : ''}">${n > 0 ? '+' : ''}${n}</b></div>`).join('')}
     ${Object.entries(v.cursedBy ?? {}).map(([id, by]) => `<p class="curse">${id === v.me.id ? '😈 ' + t('{0} cursed you!', chip(by)) : t('{0} cursed {1}', chip(by), chip(id))}</p>`).join('')}`,
-  shop: () => v.left ? wait(t('Thanks, come again')) : `<h1>${t('The shop')} <span id="clock"></span></h1>${v.last ? `<p class="card">${t('Last shop! Spend your points on Gold Records now.')}</p>` : ''}${Object.entries(v.shop).filter(([k]) => !v.last || ['gold', 'heist'].includes(k)).map(([k, i]) => {
+  shop: () => v.left ? wait(t('Thanks, come again')) : `<h1>${t('The shop')}</h1>${v.last ? `<p class="card">${t('Last shop! Spend your points on Gold Records now.')}</p>` : ''}${Object.entries(v.shop).filter(([k]) => !v.last || ['gold', 'heist'].includes(k)).map(([k, i]) => {
     const open = D.item === k, off = v.me.points < i.cost || (k === 'gold' && v.goldBought) || (k === 'heist' && !v.robbable.length);
     return `<div class="card stack"><div class="row"><span class="grow">${k === 'gold' ? '<span class="gold"></span>' : i.icon + ' '}${t(i.name)}${v.me[k] && k !== 'gold' ? ` (${t('you have {0}', v.me[k])})` : ''}<small>${t(i.text, i.n)}</small>${k === 'gold' ? '' : `<small><i>${t(i.how)}</i></small>`}</span><button data-do="${i.target ? 'open' : 'buy'}" data-item="${k}" ${off ? 'disabled' : ''}>${k === 'gold' && v.goldBought ? t('Bought') : k === 'heist' ? (!v.me.heist ? t('Used') : v.heistsFull ? t('Full') : t('Free')) : `⭐ ${i.cost}`}</button></div>
     ${open && !off ? `<select data-d="target" aria-label="${t('Player')}"><option value="">${t('Who?')}</option>${v.names.filter(p => k === 'heist' ? v.robbable.includes(p.id) : p.id !== v.me.id).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
@@ -100,8 +101,8 @@ const SCREENS = {
   final: () => wait(v.place === 1 ? t('Champion!') : t('You finished #{0}', v.place), t('Thanks for playing.')),
 };
 
-function clock() { const c = document.getElementById('clock'); if (c && shopEnds) c.textContent = Math.max(0, Math.ceil((shopEnds - Date.now()) / 1000)) + ' s'; }
-setInterval(clock, 500);
+// Votes changed but not sent yet go out just before time runs out.
+setInterval(() => { if (D.touched && !v.voted && !v.resolved && timeLeft() < 1000) { D.touched = false; sendVotes(); } }, 200);
 function render() {
   // In a duel, keep the keyboard open: only refresh the list of wrong guesses.
   if (v.phase === 'heist' && !v.resolved && key === [v.phase, v.round, v.idx, lang].join() && document.getElementById('guess')) { document.getElementById('misses').innerHTML = misses(); return; }
@@ -110,20 +111,22 @@ function render() {
     key = k; D = v.saved ? { ...v.saved } : {}; scrollTo(0, 0);
     if (v.phase === 'review') D.votes = Object.fromEntries(v.rows.map(r => [r.id, { ...r.guess }]));
     if (v.phase === 'pickers') D.off = {};
+    fadeIn(app);
   }
   document.body.dataset.phase = v.phase;
   const f = document.activeElement?.dataset?.d, sel = f && document.activeElement.selectionStart;
-  app.innerHTML = `<div class="top">${v.me ? chip(v.me.id) : '<span></span>'}<span class="row">${v.me && v.phase !== 'lobby' ? `<span class="gold">${v.me.gold}</span><span>⭐ ${v.me.points}</span>` : ''}<button type="button" class="small" data-do="lang" aria-label="${lang === 'fr' ? 'English' : 'Français'}">${lang === 'fr' ? 'EN' : 'FR'}</button><button type="button" class="small" data-do="rules" aria-label="${t('Rulebook')}">📖</button></span></div>` + SCREENS[v.phase]();
+  app.innerHTML = `<div class="top">${v.me ? chip(v.me.id) : '<span></span>'}<span class="row"><b id="time"></b>${v.me && v.phase !== 'lobby' ? `<span class="gold">${v.me.gold}</span><span>⭐ ${v.me.points}</span>` : ''}<button type="button" class="small" data-do="lang" aria-label="${lang === 'fr' ? 'English' : 'Français'}">${lang === 'fr' ? 'EN' : 'FR'}</button><button type="button" class="small" data-do="rules" aria-label="${t('Rulebook')}">📖</button></span></div>` + SCREENS[v.phase]();
   for (const el of app.querySelectorAll('[data-d]')) {
     el.value = D[el.dataset.d] ?? '';
     if (el.dataset.d === f) { el.focus(); try { el.setSelectionRange(sel, sel); } catch {} }
   }
-  clock();
+  drawClock();
 }
 
 // Enter moves on instead of sending, so nobody locks an answer before choosing who picked the song.
 app.addEventListener('keydown', e => { if (e.key !== 'Enter' || !e.target.closest('[data-form=answer]')) return; if (e.target.id === 'title') { e.preventDefault(); document.getElementById('artist').focus(); } if (e.target.id === 'artist') { e.preventDefault(); e.target.blur(); } });
 let draftTimer;
+const sendVotes = () => v.phase === 'review' ? send({ act: 'vote', idx: v.idx, votes: D.votes }) : send({ act: 'themeVote', off: D.off });
 const answer = done => send({ act: 'answer', idx: v.idx, title: D.title, artist: D.artist, who: D.who, done });
 // Drafts are saved as you type, so a slow typist keeps their answer if the TV moves on.
 const draft = () => { clearTimeout(draftTimer); const k = key; draftTimer = setTimeout(() => k === key && !v.done && answer(false), 300); };
@@ -164,9 +167,8 @@ app.addEventListener('click', async e => {
       clearTimeout(draftTimer); return answer(true);
     case 'who': D.who = d.id; draft(); return render();
     case 'item': return send({ act: d.item, idx: v.idx });
-    case 'yn': if (d.k === 'off') D.off[d.id] = !!d.v; else D.votes[d.id][d.k] = !!d.v; return render();
-    case 'vote': return send({ act: 'vote', idx: v.idx, votes: D.votes });
-    case 'themeVote': return send({ act: 'themeVote', off: D.off });
+    case 'yn': D.touched = true; if (d.k === 'off') D.off[d.id] = !!d.v; else D.votes[d.id][d.k] = !!d.v; return render();
+    case 'vote': case 'themeVote': D.touched = false; return sendVotes();
     case 'open': D.item = D.item === d.item ? null : d.item; D.target = ''; return render();
     case 'buy': if (D.buying) return; D.buying = true; setTimeout(() => { D.buying = false; }, 700); if (await send({ act: 'buy', item: d.item, target: D.target })) { D.item = null; toast(`${v.shop[d.item].icon ?? '💿'} ${t(v.shop[d.item].name)}: ${t(v.shop[d.item].how)}`); render(); } return;
     case 'leave': if (v.last && v.me.points >= v.shop.gold.cost && !D.sure) { D.sure = true; return toast(t('You can still buy a Gold Record! Tap again to leave without it.')); } return send({ act: 'leave' });

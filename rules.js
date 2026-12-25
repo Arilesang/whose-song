@@ -35,6 +35,7 @@ ${tile('lose', '🚨', t('Busted'), P.bustedPerPlayer, t('Everyone who guesses k
 <li>${t('<b>Vote.</b> Were the answers right? Did the songs fit the theme? The majority decides. A tie counts as no.')}</li>
 <li>${t('<b>Shop.</b> 60 seconds to spend your points.')}</li>
 </ol>
+<p>⏱ ${t('Every step has a timer. The game moves on by itself, sooner if everyone is done. The TV can pause it.')}</p>
 <h3>${t('The shop')}</h3>
 ${table(Object.entries(SHOP).map(([k, i]) => [`<b>${i.icon ?? '<span class="gold"></span>'} ${t(i.name)}</b><small>${t(i.text, i.n)}</small><small><i>${t(i.how)}</i></small>`,
     k === 'gold' ? `<span id="board-gold" data-each="${GOLD_PER_PLAYER}" data-max="${MAX_SONGS}"></span><small>${t('{0} × players', GOLD_PER_PLAYER)}</small><small>${t('({0} at most)', GOLD_PER_PLAYER * MAX_SONGS)}</small>` : i.cost || t('Free')]))}

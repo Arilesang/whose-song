@@ -19,7 +19,7 @@ globalThis.FR = {
   'Who picked what': 'Qui a choisi quoi', 'Caught by {0}': 'Deviné par {0}', 'Incognito! Nobody knew': "Incognito! Personne n'a trouvé", 'Nobody guessed': "Personne n'a deviné",
   'Off theme!': 'Hors thème!', 'Busted! Everyone knew': 'Démasqué! Tout le monde savait', 'Same song as {0}': 'Même chanson que {0}', 'Vote on your phones: was anyone off theme?': "Votez sur vos téléphones : quelqu'un est-il hors thème?",
   '{0} cursed {1}': '{0} a jeté une malédiction à {1}', 'After round {0}': 'Après la manche {0}',
-  'The shop is open': 'La boutique est ouverte', 'Most Gold Records wins. What are you buying?': "Le plus de disques d'or gagne. Qu'achetez-vous?", '{0} seconds': '{0} secondes',
+  'The shop is open': 'La boutique est ouverte', 'Most Gold Records wins. What are you buying?': "Le plus de disques d'or gagne. Qu'achetez-vous?",
   '{0} steals the record!': '{0} vole le disque!', '{0} keeps the record!': '{0} garde son disque!', 'Nobody knew it!': 'Personne ne le savait!', 'Heist!': 'Cambriolage!',
   '{0} is robbing {1}': '{0} cambriole {1}', 'It was {0}, {1}': "C'était {0}, {1}", 'The record stays where it is.': 'Le disque reste où il est.',
   'First to type the title gets the Gold Record.': "Le premier à écrire le titre remporte le disque d'or.", 'Finding a song…': "Recherche d'une chanson…",
@@ -31,6 +31,9 @@ globalThis.FR = {
   'Start over? All points and Gold Records go back to zero.': "Recommencer? Tous les points et les disques d'or reviennent à zéro.",
   'Stop waiting for {0}? They are back in as soon as they tap something.': "Ne plus attendre {0}? Un simple toucher sur son téléphone suffit pour revenir dans la partie.",
   'Click anywhere to turn on the sound': 'Cliquez n’importe où pour activer le son', 'Click a name to skip them': 'cliquez sur un nom pour continuer sans attendre', 'Click a name to remove it': 'Cliquez sur un nom pour le retirer',
+  'Next: pick a song': 'Ensuite : choisir une chanson', 'Next: the songs play': "Ensuite : l'écoute", 'Next: another song': 'Ensuite : une autre chanson', 'Next: the answers': 'Ensuite : les réponses',
+  'Next: the vote result': 'Ensuite : le résultat du vote', 'Next: another answer': 'Ensuite : une autre réponse', 'Next: who picked what': 'Ensuite : qui a choisi quoi', 'Next: the points': 'Ensuite : les points', 'Next: the shop': 'Ensuite : la boutique',
+  'Until the shop closes': 'Avant la fermeture', 'Next: back to the game': 'Ensuite : la partie continue', 'To name the song': 'Pour trouver le titre', 'Paused': 'En pause', 'Pause': 'Pause', 'Resume': 'Reprendre',
   'Getting the records out…': 'On sort les disques…',
 
   // Phone
@@ -109,7 +112,7 @@ globalThis.FR = {
   '<b>Listen.</b> For each song, type the title and artist, and guess who picked it. On your own song, bluff: your answer is shown but earns nothing.': "<b>Écoute.</b> Pour chaque chanson, écris le titre et l'artiste, et devine qui l'a choisie. Sur ta propre chanson, bluffe : ta réponse est affichée, mais ne rapporte rien.",
   '<b>Vote.</b> Were the answers right? Did the songs fit the theme? The majority decides. A tie counts as no.': '<b>Vote.</b> Les réponses sont-elles bonnes? Les chansons respectent-elles le thème? La majorité décide. Une égalité compte comme un non.',
   '<b>Shop.</b> 60 seconds to spend your points.': '<b>Boutique.</b> 60 secondes pour dépenser tes points.',
-  
+  'Every step has a timer. The game moves on by itself, sooner if everyone is done. The TV can pause it.': "Chaque étape est minutée. La partie avance toute seule, plus vite si tout le monde a fini. La télé peut la mettre en pause.",
   'Players': 'Joueurs', 'Fewer players': 'Moins de joueurs', 'More players': 'Plus de joueurs', 'Last round': 'Dernière manche', 'Tap a tile to see how it works.': 'Touche une tuile pour voir comment ça marche.', 'You win': 'Tu gagnes', 'You lose': 'Tu perds',
   'Incognito': 'Incognito', 'Same song': 'Même chanson', 'Failed double': 'Double raté', 'Busted': 'Démasqué',
   'Type the title of the song. Small typos are fine: the group votes.': 'Écris le titre de la chanson. Les petites fautes passent : le groupe vote.', 'Name the artist. It counts even if you miss the title.': "Nomme l'artiste. Ça compte même si tu rates le titre.",
